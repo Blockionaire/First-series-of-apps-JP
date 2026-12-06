@@ -1308,6 +1308,18 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
   .afr-row input { margin-top: 3px; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--green); }
   .afr-row small { display: block; color: var(--text3); font-size: 11px; }
   .huis-historie { font-size: 12px; color: var(--text3); margin-top: 6px; line-height: 1.6; }
+  .vve-info { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .vve-info-title { font-family: 'Syne', sans-serif; font-size: 16px; font-weight: 600; }
+  .vve-info-sub { font-size: 13px; color: var(--text2); margin: 2px 0 10px; }
+  .vve-rows { margin-top: 4px; }
+  .vve-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 0.5px solid var(--border); font-size: 13px; }
+  .vve-row:first-child { border-top: none; }
+  .vve-row span:first-child { color: var(--text3); flex-shrink: 0; }
+  .vve-row span:last-child { text-align: right; overflow-wrap: anywhere; }
+  .vve-note { font-size: 13px; color: var(--text2); white-space: pre-wrap; line-height: 1.5; }
+  .huis-add-module { width: 100%; background: none; border: 0.5px dashed var(--border2); border-radius: var(--radius); padding: 16px; font-family: 'DM Sans', sans-serif; font-size: 14px; color: var(--text2); cursor: pointer; text-align: center; }
+  .huis-add-module small { display: block; font-size: 12px; color: var(--text3); margin-top: 3px; }
+  textarea.form-input { resize: vertical; min-height: 84px; line-height: 1.45; }
 </style>
 <link rel="stylesheet" href="renovation-access.css">
 <script src="renovation-access.js"></script>
@@ -1373,6 +1385,19 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
         <button class="btn-add" onclick="event.stopPropagation();openKlussen('ideeen');openKlusModal(null,'idee')">+ Idee</button>
       </div>
     </div>
+    <div class="huis-card" id="huis-vve-card" onclick="goToPage('vve')" hidden>
+      <div class="huis-card-top">
+        <div class="huis-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="1.5"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></svg></div>
+        <div class="huis-card-title">VvE</div>
+        <span class="huis-card-chev">›</span>
+      </div>
+      <div class="huis-stats">
+        <div class="huis-stat"><div class="huis-stat-val privacy-amount" id="huis-vve-bijdrage">–</div><div class="huis-stat-label">per maand</div></div>
+        <div class="huis-stat"><div class="huis-stat-val" id="huis-vve-meldingen">–</div><div class="huis-stat-label">open meldingen</div></div>
+        <div class="huis-stat"><div class="huis-stat-val" id="huis-vve-alv" style="font-size:15px;">–</div><div class="huis-stat-label">volgende ALV</div></div>
+      </div>
+    </div>
+    <button class="huis-add-module" id="huis-vve-add" onclick="enableVve()" hidden>+ VvE toevoegen<small>Bijdrage, beheerder, meldingen en vergaderingen bijhouden</small></button>
   </div>
 </div>
 
@@ -1389,6 +1414,22 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
       <button class="btn-add" onclick="addInKlusTab()">+ Toevoegen</button>
     </div>
     <div id="klus-tab-body"></div>
+  </div>
+</div>
+
+<!-- VVE -->
+<div id="page-vve" style="display:none">
+  <div class="huis-wrap">
+    <div class="huis-seg" role="tablist">
+      <button id="vseg-overzicht" onclick="setVveTab('overzicht')">Overzicht</button>
+      <button id="vseg-meldingen" onclick="setVveTab('meldingen')">Meldingen<span class="seg-count" id="vseg-c-meldingen"></span></button>
+      <button id="vseg-alv" onclick="setVveTab('alv')">Vergaderingen<span class="seg-count" id="vseg-c-alv"></span></button>
+    </div>
+    <div class="section-header">
+      <div><div class="section-title" id="vve-tab-title">VvE</div><div class="section-updated" id="upd-vve">–</div></div>
+      <button class="btn-add" id="vve-add-btn" onclick="addInVveTab()">+ Toevoegen</button>
+    </div>
+    <div id="vve-tab-body"></div>
   </div>
 </div>
 
@@ -2435,6 +2476,7 @@ function navigateToPage(page, tab, direction) {
     if (page==='keuzes') renderKeuzes();
     if (page==='huis') renderHuis();
     if (page==='klussen') renderKlussen();
+    if (page==='vve') renderVve();
     applyHuisContext(page);
     if (page==='finance' && tab) { switchTab(tab); return; }
   }, 160);
@@ -6138,7 +6180,7 @@ document.addEventListener('keydown', e => {
 // Alles staat in state.huis, in dezelfde gedeelde rij als de verbouwing, zodat
 // opslaan, Realtime en toegangscontrole precies hetzelfde blijven werken.
 
-const HUIS_PAGES = ['huis', 'klussen'];
+const HUIS_PAGES = ['huis', 'klussen', 'vve'];
 const ONDERHOUD_SUGGESTIES = [
   { titel: 'CV-ketel onderhoud', interval: 12 },
   { titel: 'Rookmelders testen', interval: 12 },
@@ -6217,6 +6259,7 @@ function applyHuisContext(page) {
   if (title) {
     if (page === 'huis') title.textContent = 'Mijn huis';
     else if (page === 'klussen') title.textContent = 'Klusjes & onderhoud';
+    else if (page === 'vve') title.textContent = 'VvE';
     else title.textContent = appSettings.appnaam || 'Verbouwing huisje OVS';
   }
 }
@@ -6294,6 +6337,13 @@ function renderHuis() {
   const parts = [];
   if (teLaat) parts.push(`<strong>${teLaat}</strong> onderhoud te laat`);
   if (open.length) parts.push(`<strong>${open.length}</strong> open ${open.length === 1 ? 'klusje' : 'klusjes'}`);
+  if (h.vve && h.vve.actief) {
+    const alv = vveVolgendeAlv();
+    if (alv && huisDaysUntil(alv.datum) <= 14) parts.push(`<strong>${esc(alv.titel || 'ALV')}</strong> ${huisDaysUntil(alv.datum) === 0 ? 'vandaag' : 'op ' + esc(huisFmtDate(alv.datum))}`);
+    const om = vveOpenMeldingen().length;
+    if (om) parts.push(`<strong>${om}</strong> open VvE-${om === 1 ? 'melding' : 'meldingen'}`);
+  }
+  renderHuisVve();
   const sum = document.getElementById('huis-summary');
   if (sum) {
     sum.innerHTML = (parts.length ? parts.join(' · ') : (afgerond ? 'Alles bij. Geniet van het huis.' : 'Alles wat met het huis te maken heeft, op één plek.'));
@@ -6679,12 +6729,297 @@ function renderOverzichtAfgerond() {
   if (afgerond) el.innerHTML = '✓ Deze verbouwing is afgerond op ' + esc(huisFmtDate(v.afgerondOp, true)) + '. Je kijkt in het archief; alles blijft bewerkbaar.';
 }
 
+// ── VVE ──────────────────────────────────────────────────────────────────────
+let vveTab = 'overzicht';
+let meldingEditId = null;
+let alvEditId = null;
+let vveShowOpgelost = false;
+const MELDING_STATUS = { gemeld: ['Gemeld', 'amber'], behandeling: ['In behandeling', 'blue'], opgelost: ['Opgelost', 'green'] };
+
+function vveData() {
+  const h = huisData();
+  if (!h.vve || typeof h.vve !== 'object') h.vve = { actief: false };
+  const v = h.vve;
+  if (!v.gegevens) v.gegevens = {};
+  if (!Array.isArray(v.meldingen)) v.meldingen = [];
+  if (!Array.isArray(v.vergaderingen)) v.vergaderingen = [];
+  return v;
+}
+function vveVolgendeAlv() {
+  const vandaag = huisToday();
+  return vveData().vergaderingen.filter(a => a.datum && a.datum >= vandaag).sort((a, b) => a.datum.localeCompare(b.datum))[0] || null;
+}
+function vveOpenMeldingen() { return vveData().meldingen.filter(m => m.status !== 'opgelost'); }
+
+function enableVve() {
+  const v = vveData();
+  v.actief = true;
+  huisSave();
+  renderHuis();
+  vveTab = 'overzicht';
+  goToPage('vve');
+  if (!v.gegevens.naam) setTimeout(openVveModal, 260);
+}
+function disableVve() {
+  showConfirm('VvE verbergen', 'De VvE verdwijnt van het hoofdscherm. Je gegevens blijven bewaard en komen terug als je hem weer toevoegt.', () => {
+    vveData().actief = false;
+    huisSave();
+    closeModal_base('vve-modal', resetModalChanges);
+    goToHuis();
+  }, 'Verbergen');
+}
+
+function renderHuisVve() {
+  const v = vveData();
+  const card = document.getElementById('huis-vve-card');
+  const add = document.getElementById('huis-vve-add');
+  if (card) card.hidden = !v.actief;
+  if (add) add.hidden = !!v.actief;
+  if (!v.actief) return;
+  const b = parseFloat(v.gegevens.bijdrage);
+  setText('huis-vve-bijdrage', b ? fmt(b) : '–');
+  const open = vveOpenMeldingen().length;
+  const mEl = document.getElementById('huis-vve-meldingen');
+  if (mEl) { mEl.textContent = open; mEl.className = 'huis-stat-val' + (open ? ' amber' : ''); }
+  const alv = vveVolgendeAlv();
+  setText('huis-vve-alv', alv ? huisFmtDate(alv.datum) : '–');
+}
+
+function setVveTab(tab) { vveTab = tab; renderVve(); }
+function addInVveTab() {
+  if (vveTab === 'meldingen') openMeldingModal(null);
+  else if (vveTab === 'alv') openAlvModal(null);
+  else openVveModal();
+}
+
+function vveRow(label, value) {
+  return value ? `<div class="vve-row"><span>${esc(label)}</span><span>${value}</span></div>` : '';
+}
+
+function meldingHtml(m) {
+  const i = vveData().meldingen.indexOf(m);
+  const [label, kleur] = MELDING_STATUS[m.status] || MELDING_STATUS.gemeld;
+  const meta = [];
+  if (m.datum) meta.push('gemeld ' + esc(huisFmtDate(m.datum)));
+  if (m.ref) meta.push(esc(m.ref));
+  if (m.status !== 'opgelost' && m.datum) {
+    const d = -huisDaysUntil(m.datum);
+    if (d >= 14) meta.push(`<span class="huis-badge ${d >= 42 ? 'red' : 'amber'}">${Math.floor(d / 7)} weken open</span>`);
+  }
+  return `<div class="klus-item${m.status === 'opgelost' ? ' is-done' : ''}" onclick="openMeldingModal(${i})">
+    <div class="klus-body">
+      <div class="klus-titel">${esc(m.titel)}</div>
+      ${meta.length ? `<div class="klus-meta">${meta.join('<span>·</span>')}</div>` : ''}
+      ${m.note ? `<div class="klus-note">${esc(m.note)}</div>` : ''}
+    </div>
+    <div class="klus-side"><span class="huis-badge ${kleur}">${label}</span></div>
+  </div>`;
+}
+
+function alvHtml(a) {
+  const i = vveData().vergaderingen.indexOf(a);
+  const toekomst = a.datum && a.datum >= huisToday();
+  const dagen = a.datum ? huisDaysUntil(a.datum) : null;
+  const badge = toekomst
+    ? `<span class="huis-badge ${dagen <= 14 ? 'amber' : 'blue'}">${dagen === 0 ? 'Vandaag' : dagen === 1 ? 'Morgen' : 'Over ' + dagen + ' dagen'}</span>`
+    : '';
+  return `<div class="klus-item" onclick="openAlvModal(${i})">
+    <div class="klus-body">
+      <div class="klus-titel">${esc(a.titel || 'Vergadering')}</div>
+      <div class="klus-meta">${a.datum ? esc(huisFmtDate(a.datum, true)) : 'Nog geen datum'}</div>
+      ${a.agenda ? `<div class="klus-note"><strong style="font-weight:500;">Agenda:</strong> ${esc(a.agenda)}</div>` : ''}
+      ${a.besluiten ? `<div class="klus-note"><strong style="font-weight:500;">Besloten:</strong> ${esc(a.besluiten)}</div>` : ''}
+    </div>
+    ${badge ? `<div class="klus-side">${badge}</div>` : ''}
+  </div>`;
+}
+
+function renderVve() {
+  const v = vveData();
+  const body = document.getElementById('vve-tab-body');
+  if (!body) return;
+  const g = v.gegevens;
+  setText('upd-vve', updFmt(state.updatedHuis));
+  ['overzicht', 'meldingen', 'alv'].forEach(t => {
+    const b = document.getElementById('vseg-' + t);
+    if (b) { b.classList.toggle('active', t === vveTab); b.setAttribute('aria-selected', t === vveTab); }
+  });
+  const open = vveOpenMeldingen();
+  const vandaag = huisToday();
+  const komend = v.vergaderingen.filter(a => a.datum && a.datum >= vandaag);
+  setText('vseg-c-meldingen', open.length || '');
+  setText('vseg-c-alv', komend.length || '');
+  setText('vve-tab-title', { overzicht: g.naam || 'Mijn VvE', meldingen: 'Meldingen bij de VvE', alv: 'Vergaderingen' }[vveTab]);
+  const addBtn = document.getElementById('vve-add-btn');
+  if (addBtn) addBtn.textContent = vveTab === 'overzicht' ? 'Bewerken' : '+ Toevoegen';
+
+  let html = '';
+  if (vveTab === 'overzicht') {
+    const b = parseFloat(g.bijdrage);
+    const r = parseFloat(g.reserve);
+    html += `<div class="huis-stats" style="margin:0 0 14px;">
+      <div class="huis-stat"><div class="huis-stat-val privacy-amount">${b ? fmt(b) : '–'}</div><div class="huis-stat-label">per maand</div></div>
+      <div class="huis-stat"><div class="huis-stat-val privacy-amount">${b ? fmt(b * 12) : '–'}</div><div class="huis-stat-label">per jaar</div></div>
+      <div class="huis-stat"><div class="huis-stat-val privacy-amount">${r ? fmt(r) : '–'}</div><div class="huis-stat-label">reservefonds${g.reserveDatum ? ' (' + esc(huisFmtDate(g.reserveDatum)) + ')' : ''}</div></div>
+    </div>`;
+    if (g.beheerder || g.tel || g.email || g.portaal) {
+      const waNum = g.tel ? g.tel.replace(/[^0-9+]/g, '').replace(/^\+/, '').replace(/^0/, '31') : '';
+      const portaal = /^https?:\/\//i.test(g.portaal || '') ? g.portaal : '';
+      html += `<div class="vve-info">
+        <div class="vve-info-title">${esc(g.beheerder || 'Beheerder')}</div>
+        <div class="vve-info-sub">Beheerder</div>
+        <div class="contact-actions">
+          ${g.tel ? `<a class="contact-btn" href="tel:${esc(g.tel)}">📞 Bellen</a>` : ''}
+          ${g.email ? `<a class="contact-btn" href="mailto:${esc(g.email)}">✉️ Mail</a>` : ''}
+          ${g.tel ? `<a class="contact-btn" href="https://wa.me/${esc(waNum)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+          ${portaal ? `<a class="contact-btn" href="${esc(portaal)}" target="_blank" rel="noopener">🔗 Portaal</a>` : ''}
+        </div>
+      </div>`;
+    }
+    const alv = vveVolgendeAlv();
+    html += `<div class="vve-info"><div class="vve-rows">
+      ${vveRow('Open meldingen', open.length ? `<a href="#" onclick="setVveTab('meldingen');return false;" style="color:var(--amber);">${open.length}</a>` : '0')}
+      ${vveRow('Volgende vergadering', alv ? esc((alv.titel || 'Vergadering') + ' · ' + huisFmtDate(alv.datum, true)) : 'Nog niet gepland')}
+      ${vveRow('Breukdeel', esc(g.breukdeel || ''))}
+      ${vveRow('Opstalverzekering', esc(g.verzekering || ''))}
+    </div></div>`;
+    if (g.note) html += `<div class="vve-info"><div class="klus-group-label" style="margin-top:0;">Notities</div><div class="vve-note">${esc(g.note)}</div></div>`;
+    if (!g.naam && !b && !g.beheerder) html += '<div class="empty-state">Vul de gegevens van je VvE in via "Bewerken".</div>';
+  } else if (vveTab === 'meldingen') {
+    const opgelost = v.meldingen.filter(m => m.status === 'opgelost');
+    html = open.length
+      ? open.slice().sort((a, b) => (a.datum || '').localeCompare(b.datum || '')).map(meldingHtml).join('')
+      : '<div class="empty-state">Geen openstaande meldingen.</div>';
+    if (opgelost.length) {
+      html += `<button class="klus-toggle-done" onclick="vveShowOpgelost=!vveShowOpgelost;renderVve()">${vveShowOpgelost ? '▾' : '▸'} Opgelost (${opgelost.length})</button>`;
+      if (vveShowOpgelost) html += opgelost.slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '')).map(meldingHtml).join('');
+    }
+  } else {
+    const geweest = v.vergaderingen.filter(a => !(a.datum && a.datum >= vandaag));
+    html = komend.length ? '<div class="klus-group-label" style="margin-top:0;">Gepland</div>' + komend.slice().sort((a, b) => a.datum.localeCompare(b.datum)).map(alvHtml).join('') : '';
+    if (geweest.length) html += '<div class="klus-group-label">Geweest</div>' + geweest.slice().sort((a, b) => (b.datum || '').localeCompare(a.datum || '')).map(alvHtml).join('');
+    if (!html) html = '<div class="empty-state">Nog geen vergaderingen. Leg hier de ALV-data en besluiten vast.</div>';
+  }
+  body.innerHTML = html;
+}
+
+function openVveModal() {
+  resetModalChanges();
+  const g = vveData().gegevens;
+  const set = (id, val) => { document.getElementById(id).value = val || ''; };
+  set('vv-naam', g.naam); set('vv-bijdrage', g.bijdrage); set('vv-breukdeel', g.breukdeel);
+  set('vv-reserve', g.reserve); set('vv-reserve-datum', g.reserveDatum); set('vv-beheerder', g.beheerder);
+  set('vv-tel', g.tel); set('vv-email', g.email); set('vv-portaal', g.portaal);
+  set('vv-verzekering', g.verzekering); set('vv-note', g.note);
+  openModal_base('vve-modal');
+}
+function closeVveModal() { confirmCloseModal(() => closeModal_base('vve-modal', resetModalChanges)); }
+function saveVve() {
+  const val = id => document.getElementById(id).value.trim();
+  const portaal = val('vv-portaal');
+  const v = vveData();
+  v.gegevens = {
+    naam: val('vv-naam'), bijdrage: parseFloat(val('vv-bijdrage')) || 0, breukdeel: val('vv-breukdeel'),
+    reserve: parseFloat(val('vv-reserve')) || 0, reserveDatum: val('vv-reserve-datum'), beheerder: val('vv-beheerder'),
+    tel: val('vv-tel'), email: val('vv-email'),
+    portaal: portaal && !/^https?:\/\//i.test(portaal) ? 'https://' + portaal : portaal,
+    verzekering: val('vv-verzekering'), note: document.getElementById('vv-note').value.trim(),
+  };
+  huisSave();
+  closeModal_base('vve-modal', resetModalChanges);
+  renderVve();
+}
+
+function openMeldingModal(editIdx) {
+  resetModalChanges();
+  const v = vveData();
+  meldingEditId = (editIdx !== null && editIdx !== undefined) ? editIdx : null;
+  const m = meldingEditId !== null ? v.meldingen[meldingEditId] : null;
+  setText('melding-modal-title', m ? 'Melding bewerken' : 'Melding toevoegen');
+  document.getElementById('vm-titel').value = m ? m.titel : '';
+  document.getElementById('vm-datum').value = m ? (m.datum || '') : huisToday();
+  document.getElementById('vm-status').value = m ? (m.status || 'gemeld') : 'gemeld';
+  document.getElementById('vm-ref').value = m ? (m.ref || '') : '';
+  document.getElementById('vm-note').value = m ? (m.note || '') : '';
+  document.getElementById('vm-btn-delete').style.display = m ? 'block' : 'none';
+  openModal_base('melding-modal');
+  if (!m) setTimeout(() => document.getElementById('vm-titel').focus(), 80);
+}
+function closeMeldingModal() { confirmCloseModal(() => closeModal_base('melding-modal', resetModalChanges)); }
+function saveMelding() {
+  if (!validateFields(['vm-titel'])) return;
+  const v = vveData();
+  const prev = meldingEditId !== null ? v.meldingen[meldingEditId] : null;
+  const m = Object.assign({}, prev || { id: huisId() }, {
+    titel: document.getElementById('vm-titel').value.trim(),
+    datum: document.getElementById('vm-datum').value,
+    status: document.getElementById('vm-status').value,
+    ref: document.getElementById('vm-ref').value.trim(),
+    note: document.getElementById('vm-note').value.trim(),
+  });
+  if (prev) v.meldingen[meldingEditId] = m; else v.meldingen.push(m);
+  vveTab = 'meldingen';
+  huisSave();
+  closeModal_base('melding-modal', resetModalChanges);
+  renderVve();
+}
+function deleteMelding() {
+  if (meldingEditId === null) return;
+  showConfirm('Melding verwijderen', 'Weet je zeker dat je deze melding wil verwijderen?', () => {
+    vveData().meldingen.splice(meldingEditId, 1);
+    huisSave();
+    closeModal_base('melding-modal', resetModalChanges);
+    renderVve();
+  });
+}
+
+function openAlvModal(editIdx) {
+  resetModalChanges();
+  const v = vveData();
+  alvEditId = (editIdx !== null && editIdx !== undefined) ? editIdx : null;
+  const a = alvEditId !== null ? v.vergaderingen[alvEditId] : null;
+  setText('alv-modal-title', a ? 'Vergadering bewerken' : 'Vergadering toevoegen');
+  document.getElementById('va-titel').value = a ? (a.titel || '') : 'ALV';
+  document.getElementById('va-datum').value = a ? (a.datum || '') : '';
+  document.getElementById('va-agenda').value = a ? (a.agenda || '') : '';
+  document.getElementById('va-besluiten').value = a ? (a.besluiten || '') : '';
+  document.getElementById('va-btn-delete').style.display = a ? 'block' : 'none';
+  openModal_base('alv-modal');
+}
+function closeAlvModal() { confirmCloseModal(() => closeModal_base('alv-modal', resetModalChanges)); }
+function saveAlv() {
+  if (!validateFields(['va-titel'])) return;
+  const v = vveData();
+  const prev = alvEditId !== null ? v.vergaderingen[alvEditId] : null;
+  const a = Object.assign({}, prev || { id: huisId() }, {
+    titel: document.getElementById('va-titel').value.trim(),
+    datum: document.getElementById('va-datum').value,
+    agenda: document.getElementById('va-agenda').value.trim(),
+    besluiten: document.getElementById('va-besluiten').value.trim(),
+  });
+  if (prev) v.vergaderingen[alvEditId] = a; else v.vergaderingen.push(a);
+  vveTab = 'alv';
+  huisSave();
+  closeModal_base('alv-modal', resetModalChanges);
+  renderVve();
+}
+function deleteAlv() {
+  if (alvEditId === null) return;
+  showConfirm('Vergadering verwijderen', 'Weet je zeker dat je deze vergadering wil verwijderen?', () => {
+    vveData().vergaderingen.splice(alvEditId, 1);
+    huisSave();
+    closeModal_base('alv-modal', resetModalChanges);
+    renderVve();
+  });
+}
+
 // Na elke volledige render (laden, Realtime, verversen) ook het huis bijwerken
 function renderHuisAll() {
   if (!state) return;
   renderOverzichtAfgerond();
   if (currentPage === 'huis') renderHuis();
   if (currentPage === 'klussen') renderKlussen();
+  if (currentPage === 'vve') renderVve();
   applyHuisContext(currentPage);
 }
 const _renderZonderHuis = render;
@@ -7515,6 +7850,94 @@ load().then(() => RenovationAccess.reveal()).catch(() => RenovationAccess.failed
     </div>
     <div class="modal-actions">
       <button class="btn-primary" onclick="confirmAfronden()">Afronden</button>
+    </div>
+  </div>
+</div>
+<!-- VVE GEGEVENS MODAL -->
+<div class="modal-backdrop" id="vve-modal" onclick="if(event.target===this)closeVveModal()">
+  <div class="modal">
+    <div class="modal-title">
+      <span>VvE-gegevens</span>
+      <button class="modal-close" onclick="closeVveModal()">&#215;</button>
+    </div>
+    <div class="form-group"><label class="form-label">Naam VvE</label>
+      <input class="form-input" type="text" id="vv-naam" oninput="markModalChanged()" placeholder="bijv. VvE Hoofdstraat 12-30"></div>
+    <div class="form-group"><label class="form-label">Maandelijkse bijdrage (€)</label>
+      <input class="form-input" type="number" id="vv-bijdrage" inputmode="decimal" oninput="markModalChanged()" placeholder="0"></div>
+    <div class="form-group"><label class="form-label">Breukdeel / aandeel</label>
+      <input class="form-input" type="text" id="vv-breukdeel" oninput="markModalChanged()" placeholder="bijv. 85/1000"></div>
+    <div class="form-group"><label class="form-label">Reservefonds (stand, €)</label>
+      <input class="form-input" type="number" id="vv-reserve" inputmode="decimal" oninput="markModalChanged()" placeholder="0"></div>
+    <div class="form-group"><label class="form-label">Stand per</label>
+      <input class="form-input" type="date" id="vv-reserve-datum" onchange="markModalChanged()"></div>
+    <div class="klus-group-label">Beheerder</div>
+    <div class="form-group"><label class="form-label">Naam / bedrijf</label>
+      <input class="form-input" type="text" id="vv-beheerder" oninput="markModalChanged()" placeholder="bijv. Beheerkantoor of bestuurslid"></div>
+    <div class="form-group"><label class="form-label">Telefoon</label>
+      <input class="form-input" type="tel" id="vv-tel" oninput="markModalChanged()" placeholder="+31 10 1234567"></div>
+    <div class="form-group"><label class="form-label">E-mail</label>
+      <input class="form-input" type="email" id="vv-email" oninput="markModalChanged()" placeholder="info@beheerder.nl"></div>
+    <div class="form-group"><label class="form-label">Link naar portaal (optioneel)</label>
+      <input class="form-input" type="url" id="vv-portaal" oninput="markModalChanged()" placeholder="https://"></div>
+    <div class="klus-group-label">Overig</div>
+    <div class="form-group"><label class="form-label">Opstalverzekering (verzekeraar / polis)</label>
+      <input class="form-input" type="text" id="vv-verzekering" oninput="markModalChanged()" placeholder="Via de VvE geregeld"></div>
+    <div class="form-group"><label class="form-label">Notities (MJOP, huisregels, afspraken…)</label>
+      <textarea class="form-input" id="vv-note" oninput="markModalChanged()" placeholder="bijv. MJOP 2025: dak 2029, schilderwerk 2027"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveVve()">Opslaan</button>
+    </div>
+    <button class="klus-toggle-done" style="width:100%;margin-top:8px;font-size:12px;" onclick="disableVve()">VvE verbergen van het hoofdscherm</button>
+  </div>
+</div>
+
+<!-- VVE MELDING MODAL -->
+<div class="modal-backdrop" id="melding-modal" onclick="if(event.target===this)closeMeldingModal()">
+  <div class="modal">
+    <div class="modal-title">
+      <span id="melding-modal-title">Melding toevoegen</span>
+      <button class="modal-close" onclick="closeMeldingModal()">&#215;</button>
+    </div>
+    <div class="form-group"><label class="form-label">Wat is er aan de hand</label>
+      <input class="form-input" type="text" id="vm-titel" oninput="markModalChanged()" placeholder="bijv. Lekkage in trappenhuis"></div>
+    <div class="form-group"><label class="form-label">Gemeld op</label>
+      <input class="form-input" type="date" id="vm-datum" onchange="markModalChanged()"></div>
+    <div class="form-group"><label class="form-label">Status</label>
+      <select class="form-select" id="vm-status" onchange="markModalChanged()">
+        <option value="gemeld">Gemeld</option>
+        <option value="behandeling">In behandeling</option>
+        <option value="opgelost">Opgelost</option>
+      </select></div>
+    <div class="form-group"><label class="form-label">Referentie / ticketnummer (optioneel)</label>
+      <input class="form-input" type="text" id="vm-ref" oninput="markModalChanged()" placeholder="bijv. #12345"></div>
+    <div class="form-group"><label class="form-label">Notitie</label>
+      <textarea class="form-input" id="vm-note" oninput="markModalChanged()" placeholder="Wie heb je gesproken, wat is er afgesproken…"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveMelding()">Opslaan</button>
+      <button class="btn-danger" id="vm-btn-delete" style="display:none" onclick="deleteMelding()">Verwijder</button>
+    </div>
+  </div>
+</div>
+
+<!-- VVE VERGADERING MODAL -->
+<div class="modal-backdrop" id="alv-modal" onclick="if(event.target===this)closeAlvModal()">
+  <div class="modal">
+    <div class="modal-title">
+      <span id="alv-modal-title">Vergadering toevoegen</span>
+      <button class="modal-close" onclick="closeAlvModal()">&#215;</button>
+    </div>
+    <div class="form-group"><label class="form-label">Soort</label>
+      <input class="form-input" type="text" id="va-titel" list="va-titel-list" oninput="markModalChanged()" placeholder="bijv. ALV voorjaar">
+      <datalist id="va-titel-list"><option value="ALV"><option value="Extra ALV"><option value="Bestuursoverleg"><option value="Schriftelijke stemming"></datalist></div>
+    <div class="form-group"><label class="form-label">Datum</label>
+      <input class="form-input" type="date" id="va-datum" onchange="markModalChanged()"></div>
+    <div class="form-group"><label class="form-label">Agenda / waar gaat het over</label>
+      <textarea class="form-input" id="va-agenda" oninput="markModalChanged()" placeholder="Begroting, schilderwerk, nieuwe beheerder…"></textarea></div>
+    <div class="form-group"><label class="form-label">Besluiten &amp; afspraken</label>
+      <textarea class="form-input" id="va-besluiten" oninput="markModalChanged()" placeholder="Wat is er besloten? Wat betekent het voor ons?"></textarea></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveAlv()">Opslaan</button>
+      <button class="btn-danger" id="va-btn-delete" style="display:none" onclick="deleteAlv()">Verwijder</button>
     </div>
   </div>
 </div>
