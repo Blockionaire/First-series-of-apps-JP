@@ -1326,6 +1326,15 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
   .vve-note { font-size: 13px; color: var(--text2); white-space: pre-wrap; line-height: 1.5; }
   .huis-add-module { width: 100%; background: none; border: 0.5px dashed var(--border2); border-radius: var(--radius); padding: 16px; font-family: 'DM Sans', sans-serif; font-size: 14px; color: var(--text2); cursor: pointer; text-align: center; }
   .huis-add-module small { display: block; font-size: 12px; color: var(--text3); margin-top: 3px; }
+  .huis-card.attn-amber { border-color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
+  .huis-card.attn-red { border-color: var(--red); box-shadow: inset 3px 0 0 var(--red); }
+  .huis-attn-badge:empty { display: none; }
+  .huis-attn-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 5px 0; color: var(--text); }
+  .huis-attn-row .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--amber); }
+  .huis-attn-row.red .dot { background: var(--red); }
+  .huis-attn-row .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .huis-attn-row .when { font-size: 12px; color: var(--amber); white-space: nowrap; }
+  .huis-attn-row.red .when { color: var(--red); }
   textarea.form-input { resize: vertical; min-height: 84px; line-height: 1.45; }
 </style>
 <link rel="stylesheet" href="renovation-access.css">
@@ -1379,6 +1388,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
       <div class="huis-card-top">
         <div class="huis-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg></div>
         <div class="huis-card-title">Klusjes &amp; onderhoud</div>
+        <span class="huis-badge huis-attn-badge" id="huis-k-badge"></span>
         <span class="huis-card-chev">›</span>
       </div>
       <div class="huis-stats">
@@ -1396,6 +1406,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
       <div class="huis-card-top">
         <div class="huis-card-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="1.5"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></svg></div>
         <div class="huis-card-title">VvE</div>
+        <span class="huis-badge huis-attn-badge" id="huis-vve-badge"></span>
         <span class="huis-card-chev">›</span>
       </div>
       <div class="huis-stats">
@@ -1403,6 +1414,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
         <div class="huis-stat"><div class="huis-stat-val" id="huis-vve-meldingen">–</div><div class="huis-stat-label">open meldingen</div></div>
         <div class="huis-stat"><div class="huis-stat-val" id="huis-vve-alv" style="font-size:15px;">–</div><div class="huis-stat-label">volgende ALV</div></div>
       </div>
+      <div class="huis-next" id="huis-vve-next" hidden></div>
     </div>
     <button class="huis-add-module" id="huis-vve-add" onclick="enableVve()" hidden>+ VvE toevoegen<small>Bijdrage, beheerder, meldingen en vergaderingen bijhouden</small></button>
   </div>
@@ -6243,6 +6255,7 @@ const PRIO_ORDER = { hoog: 0, normaal: 1, laag: 2 };
 let klusTab = 'klussen';
 let klusEditId = null;
 let klusShowDone = false;
+let klusShowWacht = false;
 let onderhoudEditId = null;
 let afrCandidates = [];
 
@@ -6360,7 +6373,7 @@ function renderHuis() {
   }
 
   // Klusjes & onderhoud
-  const open = h.klussen.filter(k => k.soort !== 'idee' && k.status !== 'klaar');
+  const open = h.klussen.filter(klusIsOpen);
   const ideeen = h.klussen.filter(k => k.soort === 'idee');
   const oStatus = h.onderhoud.map(o => ({ o, s: onderhoudStatus(o) }));
   const teLaat = oStatus.filter(x => x.s.kleur === 'red').length;
@@ -6374,23 +6387,29 @@ function renderHuis() {
   }
   setText('huis-k-onderhoud-label', teLaat ? 'onderhoud te laat' : binnenkort ? 'onderhoud binnenkort' : 'onderhoudstaken');
 
-  // Eerstvolgende dingen: te laat/binnenkort onderhoud, dan klusjes met hoge prioriteit/deadline
-  const next = [];
-  oStatus.filter(x => x.s.volgende && x.s.dagen <= 30).sort((a, b) => a.s.dagen - b.s.dagen)
-    .forEach(x => next.push({ t: x.o.titel, r: x.s.label, kleur: x.s.kleur }));
-  open.slice().sort(klusSort).filter(k => k.prio === 'hoog' || k.deadline)
-    .forEach(k => next.push({ t: k.titel, r: k.deadline ? 'vóór ' + huisFmtDate(k.deadline) : 'hoge prio', kleur: k.deadline && huisDaysUntil(k.deadline) < 0 ? 'red' : 'amber' }));
-  const nextEl = document.getElementById('huis-k-next');
-  if (nextEl) {
-    nextEl.hidden = !next.length;
-    nextEl.innerHTML = next.slice(0, 3).map(n =>
-      `<div class="huis-next-row"><span>${esc(n.t)}</span><span class="huis-badge ${n.kleur}">${esc(n.r)}</span></div>`).join('');
-  }
+  // Aandacht: wat moet er gebeuren? Rood = actie nodig, oranje = binnenkort of al lang blijven liggen
+  const attn = [];
+  oStatus.filter(x => x.s.kleur === 'red' && x.s.volgende).sort((a, b) => a.s.dagen - b.s.dagen)
+    .forEach(x => attn.push({ kleur: 'red', t: x.o.titel, w: x.s.label, tab: 'onderhoud' }));
+  open.filter(k => k.deadline && huisDaysUntil(k.deadline) < 0)
+    .forEach(k => attn.push({ kleur: 'red', t: k.titel, w: 'deadline verlopen', tab: 'klussen' }));
+  open.filter(k => k.deadline && huisDaysUntil(k.deadline) >= 0 && huisDaysUntil(k.deadline) <= 7)
+    .forEach(k => attn.push({ kleur: 'amber', t: k.titel, w: 'vóór ' + huisFmtDate(k.deadline), tab: 'klussen' }));
+  const lang = open.filter(k => k.aangemaakt && -huisDaysUntil(k.aangemaakt.slice(0, 10)) > 30 && !(k.herhaal && k.terugOp));
+  if (lang.length) attn.push({ kleur: 'amber', t: lang.length === 1 ? lang[0].titel : lang.length + ' klusjes', w: 'al > 1 maand open', tab: 'klussen' });
+  const hoog = open.filter(k => k.prio === 'hoog' && !(k.deadline && huisDaysUntil(k.deadline) <= 7));
+  if (hoog.length) attn.push({ kleur: 'amber', t: hoog.length === 1 ? hoog[0].titel : hoog.length + ' klusjes', w: 'hoge prioriteit', tab: 'klussen' });
+  const terug = open.filter(k => k.herhaal && k.terugOp && k.terugOp <= huisToday());
+  if (terug.length) attn.push({ kleur: 'amber', t: terug.length === 1 ? terug[0].titel : terug.length + ' terugkerende klusjes', w: 'weer aan de beurt', tab: 'klussen' });
+  oStatus.filter(x => x.s.kleur === 'amber' && x.s.volgende).sort((a, b) => a.s.dagen - b.s.dagen)
+    .forEach(x => attn.push({ kleur: 'amber', t: x.o.titel, w: x.s.label.toLowerCase(), tab: 'onderhoud' }));
+  renderHuisAttn('huis-k', attn, 'klussen');
 
   // Samenvatting bovenaan
   const parts = [];
   if (teLaat) parts.push(`<strong>${teLaat}</strong> onderhoud te laat`);
   if (open.length) parts.push(`<strong>${open.length}</strong> open ${open.length === 1 ? 'klusje' : 'klusjes'}`);
+  if (lang.length) parts.push(`<strong>${lang.length}</strong> al lang open`);
   if (h.vve && h.vve.actief) {
     const alv = vveVolgendeAlv();
     if (alv && huisDaysUntil(alv.datum) <= 14) parts.push(`<strong>${esc(alv.titel || 'ALV')}</strong> ${huisDaysUntil(alv.datum) === 0 ? 'vandaag' : 'op ' + esc(huisFmtDate(alv.datum))}`);
@@ -6404,7 +6423,55 @@ function renderHuis() {
   }
 }
 
+// Aandachtsregels en kleuraccent op een kaart van het hoofdscherm
+function renderHuisAttn(prefix, attn, page) {
+  const card = document.getElementById(prefix + '-badge')?.closest('.huis-card');
+  const listEl = document.getElementById(prefix + '-next');
+  const badge = document.getElementById(prefix + '-badge');
+  const rood = attn.some(a => a.kleur === 'red');
+  const order = { red: 0, amber: 1 };
+  attn.sort((a, b) => order[a.kleur] - order[b.kleur]);
+  if (card) { card.classList.toggle('attn-red', rood); card.classList.toggle('attn-amber', !rood && attn.length > 0); }
+  if (badge) { badge.textContent = attn.length ? (rood ? 'Actie nodig' : 'Aandacht') : ''; badge.className = 'huis-badge huis-attn-badge ' + (rood ? 'red' : 'amber'); }
+  if (listEl) {
+    listEl.hidden = !attn.length;
+    const fn = page === 'vve' ? 'openVveTab' : 'openKlussen';
+    listEl.innerHTML = attn.slice(0, 4).map(a =>
+      `<div class="huis-attn-row ${a.kleur}" onclick="event.stopPropagation();${fn}('${a.tab}')"><span class="dot"></span><span class="txt">${esc(a.t)}</span><span class="when">${esc(a.w)}</span></div>`).join('')
+      + (attn.length > 4 ? `<div class="huis-note" style="margin-top:4px;">+ ${attn.length - 4} meer</div>` : '');
+  }
+}
+function openVveTab(tab) { vveTab = tab; if (currentPage === 'vve') renderVve(); else goToPage('vve'); }
+
 // ── Klusjes & onderhoud ─────────────────────────────────────────────────────
+// Terugkerende klusjes: na afvinken verdwijnen ze tot de volgende keer
+function klusWacht(k) { return !!(k.herhaal && k.terugOp && k.terugOp > huisToday()); }
+function klusIsOpen(k) { return k.soort !== 'idee' && k.status !== 'klaar' && !klusWacht(k); }
+function klusHerhaalLabel(n) {
+  n = parseInt(n) || 0;
+  return ({ 1: 'elke maand', 2: 'elke 2 maanden', 3: 'elke 3 maanden', 6: 'elk half jaar', 12: 'elk jaar', 24: 'elke 2 jaar' })[n] || ('elke ' + n + ' maanden');
+}
+function klusAfvinkenHerhaal(k) {
+  const vandaag = huisToday();
+  k.laatst = vandaag;
+  k.historie = Array.isArray(k.historie) ? k.historie : [];
+  if (!k.historie.includes(vandaag)) k.historie.push(vandaag);
+  k.terugOp = huisAddMonths(vandaag, parseInt(k.herhaal) || 3);
+  k.status = 'open';
+  delete k.klaarOp;
+}
+function updateKlusHerhaalInfo() {
+  const el = document.getElementById('kl-herhaal-info');
+  if (!el) return;
+  const n = parseInt(document.getElementById('kl-herhaal').value) || 0;
+  const k = klusEditId !== null ? huisData().klussen[klusEditId] : null;
+  if (!n) { el.textContent = ''; return; }
+  let txt = 'Na afvinken komt dit klusje ' + klusHerhaalLabel(n) + ' terug.';
+  if (k && klusWacht(k)) txt = 'Komt terug op ' + huisFmtDate(k.terugOp, true) + '. ' + txt;
+  if (k && k.historie && k.historie.length) txt += ' Eerder gedaan: ' + k.historie.slice().sort().reverse().slice(0, 4).map(d => huisFmtDate(d, true)).join(', ') + '.';
+  el.textContent = txt;
+}
+
 function klusSort(a, b) {
   const s = (a.status === 'bezig' ? 0 : 1) - (b.status === 'bezig' ? 0 : 1);
   if (s) return s;
@@ -6460,6 +6527,9 @@ function klusItemHtml(k) {
   if (parseFloat(k.kosten)) meta.push(`<span class="privacy-amount">${fmt(parseFloat(k.kosten))}</span>`);
   if (!done && k.prio === 'hoog') meta.push('<span class="huis-badge red">hoog</span>');
   if (!done && k.status === 'bezig') meta.push('<span class="huis-badge blue">bezig</span>');
+  if (k.herhaal) meta.push(klusWacht(k)
+    ? `<span class="huis-badge green">↻ terug op ${esc(huisFmtDate(k.terugOp))}</span>`
+    : `<span class="huis-badge blue">↻ ${esc(klusHerhaalLabel(k.herhaal))}</span>`);
   if (k.bron === 'verbouwing') meta.push('<span class="huis-badge purple">uit verbouwing</span>');
   return `<div class="klus-item${done ? ' is-done' : ''}" onclick="openKlusModal(${i})">
     <button class="klus-check${done ? ' done' : k.status === 'bezig' ? ' bezig' : ''}" aria-label="${done ? 'Markeer als open' : 'Markeer als klaar'}" onclick="event.stopPropagation();toggleKlusKlaar(${i})">✓</button>
@@ -6515,8 +6585,9 @@ function renderKlussen() {
     const b = document.getElementById('kseg-' + t);
     if (b) { b.classList.toggle('active', t === klusTab); b.setAttribute('aria-selected', t === klusTab); }
   });
-  const open = h.klussen.filter(k => k.soort !== 'idee' && k.status !== 'klaar');
+  const open = h.klussen.filter(klusIsOpen);
   const klaar = h.klussen.filter(k => k.soort !== 'idee' && k.status === 'klaar');
+  const wachtend = h.klussen.filter(k => k.soort !== 'idee' && k.status !== 'klaar' && klusWacht(k));
   const ideeen = h.klussen.filter(k => k.soort === 'idee');
   const ohLate = h.onderhoud.filter(o => onderhoudStatus(o).kleur === 'red').length;
   setText('kseg-c-klussen', open.length ? open.length : '');
@@ -6530,6 +6601,10 @@ function renderKlussen() {
     html = open.length
       ? open.slice().sort(klusSort).map(klusItemHtml).join('')
       : '<div class="empty-state">Geen open klusjes. Alles is af!</div>';
+    if (wachtend.length) {
+      html += `<button class="klus-toggle-done" style="display:block;" onclick="klusShowWacht=!klusShowWacht;renderKlussen()">${klusShowWacht ? '▾' : '▸'} Komt later terug (${wachtend.length})</button>`;
+      if (klusShowWacht) html += wachtend.slice().sort((a, b) => a.terugOp.localeCompare(b.terugOp)).map(klusItemHtml).join('');
+    }
     if (klaar.length) {
       html += `<button class="klus-toggle-done" onclick="klusShowDone=!klusShowDone;renderKlussen()">${klusShowDone ? '▾' : '▸'} Klaar (${klaar.length})</button>`;
       if (klusShowDone) html += klaar.slice().sort((a, b) => (b.klaarOp || '').localeCompare(a.klaarOp || '')).map(klusItemHtml).join('');
@@ -6587,10 +6662,12 @@ function openKlusModal(editIdx, soort) {
   document.getElementById('kl-wie').value = k ? (k.wie || '') : '';
   document.getElementById('kl-kosten').value = k && k.kosten ? k.kosten : '';
   document.getElementById('kl-deadline').value = k ? (k.deadline || '') : '';
+  document.getElementById('kl-herhaal').value = String(k ? (parseInt(k.herhaal) || 0) : 0);
   document.getElementById('kl-note').value = k ? (k.note || '') : '';
   setText('kl-bron', k && k.bron === 'verbouwing' ? 'Overgenomen uit de verbouwing' + (k.aangemaakt ? ' op ' + huisFmtDate(k.aangemaakt.slice(0, 10), true) : '') + '.' : '');
   document.getElementById('kl-btn-delete').style.display = k ? 'block' : 'none';
   updateKlusModalFields();
+  updateKlusHerhaalInfo();
   openModal_base('klus-modal');
   if (!k) setTimeout(() => document.getElementById('kl-titel').focus(), 80);
 }
@@ -6612,9 +6689,12 @@ function saveKlus() {
     kosten: parseFloat(document.getElementById('kl-kosten').value) || 0,
     deadline: soort === 'idee' ? '' : document.getElementById('kl-deadline').value,
     note: document.getElementById('kl-note').value.trim(),
+    herhaal: soort === 'idee' ? 0 : (parseInt(document.getElementById('kl-herhaal').value) || 0),
   });
-  if (status === 'klaar' && !(prev && prev.status === 'klaar')) k.klaarOp = huisToday();
-  if (status !== 'klaar') delete k.klaarOp;
+  if (!k.herhaal) delete k.terugOp;
+  if (status === 'klaar' && k.herhaal) klusAfvinkenHerhaal(k);
+  else if (status === 'klaar' && !(prev && prev.status === 'klaar')) k.klaarOp = huisToday();
+  if (k.status !== 'klaar') delete k.klaarOp;
   if (prev) h.klussen[klusEditId] = k; else h.klussen.push(k);
   klusTab = soort === 'idee' ? 'ideeen' : 'klussen';
   huisSave();
@@ -6636,6 +6716,8 @@ function toggleKlusKlaar(i) {
   const k = huisData().klussen[i];
   if (!k) return;
   if (k.status === 'klaar') { k.status = 'open'; delete k.klaarOp; }
+  else if (k.herhaal && klusWacht(k)) { delete k.terugOp; }
+  else if (k.herhaal) klusAfvinkenHerhaal(k);
   else { k.status = 'klaar'; k.klaarOp = huisToday(); }
   huisSave();
   renderKlussen();
@@ -6862,6 +6944,17 @@ function renderHuisVve() {
   if (mEl) { mEl.textContent = open; mEl.className = 'huis-stat-val' + (open ? ' amber' : ''); }
   const alv = vveVolgendeAlv();
   setText('huis-vve-alv', alv ? huisFmtDate(alv.datum) : '–');
+  const attn = [];
+  vveOpenMeldingen().forEach(m => {
+    const dagen = m.datum ? -huisDaysUntil(m.datum) : 0;
+    if (dagen >= 42) attn.push({ kleur: 'red', t: m.titel, w: Math.floor(dagen / 7) + ' weken open', tab: 'meldingen' });
+    else if (dagen >= 14) attn.push({ kleur: 'amber', t: m.titel, w: Math.floor(dagen / 7) + ' weken open', tab: 'meldingen' });
+  });
+  if (alv) {
+    const d = huisDaysUntil(alv.datum);
+    if (d <= 14) attn.push({ kleur: 'amber', t: alv.titel || 'Vergadering', w: d === 0 ? 'vandaag' : d === 1 ? 'morgen' : 'over ' + d + ' dagen', tab: 'alv' });
+  }
+  renderHuisAttn('huis-vve', attn, 'vve');
 }
 
 function setVveTab(tab, dir) {
@@ -7849,6 +7942,19 @@ load().then(() => RenovationAccess.reveal()).catch(() => RenovationAccess.failed
         <option value="bezig">Bezig</option>
         <option value="klaar">Klaar</option>
       </select>
+    </div>
+    <div class="form-group klus-only">
+      <label class="form-label">Herhalen</label>
+      <select class="form-select" id="kl-herhaal" onchange="markModalChanged();updateKlusHerhaalInfo()">
+        <option value="0">Niet, eenmalig</option>
+        <option value="1">Elke maand</option>
+        <option value="2">Elke 2 maanden</option>
+        <option value="3">Elke 3 maanden</option>
+        <option value="6">Elk half jaar</option>
+        <option value="12">Elk jaar</option>
+        <option value="24">Elke 2 jaar</option>
+      </select>
+      <div class="huis-note" id="kl-herhaal-info" style="margin-top:6px;"></div>
     </div>
     <div class="form-group klus-only">
       <label class="form-label">Wie</label>
