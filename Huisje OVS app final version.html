@@ -1246,9 +1246,16 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
   #klusdagen-list.kw-slide-in-left   { animation: slideInLeft   0.25s cubic-bezier(0.4,0,0.2,1) forwards; }
   #klusdagen-list.kw-slide-in-right  { animation: slideInRight  0.25s cubic-bezier(0.4,0,0.2,1) forwards; }
   /* ── MIJN HUIS (hoofdscherm, klusjes & onderhoud) ───────────────────────── */
-  body.ctx-huis .bottom-nav { display: none; }
-  body.ctx-huis { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
-  body.ctx-huis #ovs-account-bar { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  body.ctx-huis #bottom-nav { display: none; }
+  .bottom-nav.section-nav { display: none; }
+  body.ctx-klussen #bottom-nav-klussen, body.ctx-vve #bottom-nav-vve { display: flex; }
+  body.ctx-home { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  body.ctx-home #ovs-account-bar { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .section-nav .seg-count { position: absolute; top: 5px; left: calc(50% + 7px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--surface3); color: var(--text2); font-size: 10px; font-weight: 600; line-height: 16px; text-align: center; }
+  .section-nav .seg-count:empty { display: none; }
+  .section-nav .seg-count.urgent { background: var(--red); color: #fff; }
+  .hs-in-left { animation: slideInLeft 0.25s cubic-bezier(0.4,0,0.2,1); }
+  .hs-in-right { animation: slideInRight 0.25s cubic-bezier(0.4,0,0.2,1); }
   .huis-crumb { display: inline-flex; align-items: center; gap: 4px; background: none; border: none; padding: 0 0 6px; margin-top: -10px; font-family: 'DM Sans', sans-serif; font-size: 13px; color: var(--text2); cursor: pointer; }
   .huis-crumb[hidden] { display: none; }
   .huis-wrap { padding: 20px 20px 30px; }
@@ -1404,11 +1411,6 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 <!-- KLUSJES & ONDERHOUD -->
 <div id="page-klussen" style="display:none">
   <div class="huis-wrap">
-    <div class="huis-seg" role="tablist">
-      <button id="kseg-klussen" onclick="setKlusTab('klussen')">Klusjes<span class="seg-count" id="kseg-c-klussen"></span></button>
-      <button id="kseg-onderhoud" onclick="setKlusTab('onderhoud')">Onderhoud<span class="seg-count" id="kseg-c-onderhoud"></span></button>
-      <button id="kseg-ideeen" onclick="setKlusTab('ideeen')">Ideeën<span class="seg-count" id="kseg-c-ideeen"></span></button>
-    </div>
     <div class="section-header">
       <div><div class="section-title" id="klus-tab-title">Klusjes</div><div class="section-updated" id="upd-huis">–</div></div>
       <button class="btn-add" onclick="addInKlusTab()">+ Toevoegen</button>
@@ -1420,11 +1422,6 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 <!-- VVE -->
 <div id="page-vve" style="display:none">
   <div class="huis-wrap">
-    <div class="huis-seg" role="tablist">
-      <button id="vseg-overzicht" onclick="setVveTab('overzicht')">Overzicht</button>
-      <button id="vseg-meldingen" onclick="setVveTab('meldingen')">Meldingen<span class="seg-count" id="vseg-c-meldingen"></span></button>
-      <button id="vseg-alv" onclick="setVveTab('alv')">Vergaderingen<span class="seg-count" id="vseg-c-alv"></span></button>
-    </div>
     <div class="section-header">
       <div><div class="section-title" id="vve-tab-title">VvE</div><div class="section-updated" id="upd-vve">–</div></div>
       <button class="btn-add" id="vve-add-btn" onclick="addInVveTab()">+ Toevoegen</button>
@@ -1818,6 +1815,46 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
   </button>
 </nav>
 
+<!-- BOTTOM NAV KLUSJES -->
+<nav class="bottom-nav section-nav" id="bottom-nav-klussen">
+  <button class="bn-btn" onclick="goToHuis()" aria-label="Terug naar het hoofdscherm">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    <span class="bn-label huis-nav-naam">Mijn huis</span>
+  </button>
+  <button class="bn-btn" id="kseg-klussen" onclick="setKlusTab('klussen')">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
+    <span class="bn-label">Klusjes</span><span class="seg-count" id="kseg-c-klussen"></span>
+  </button>
+  <button class="bn-btn" id="kseg-onderhoud" onclick="setKlusTab('onderhoud')">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7"/><polyline points="21 3 21 9 15 9"/><polyline points="12 7 12 12 15 14"/></svg>
+    <span class="bn-label">Onderhoud</span><span class="seg-count" id="kseg-c-onderhoud"></span>
+  </button>
+  <button class="bn-btn" id="kseg-ideeen" onclick="setKlusTab('ideeen')">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 00-4 12.7c.6.5 1 1.3 1 2.1V17h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0012 2z"/></svg>
+    <span class="bn-label">Ideeën</span><span class="seg-count" id="kseg-c-ideeen"></span>
+  </button>
+</nav>
+
+<!-- BOTTOM NAV VVE -->
+<nav class="bottom-nav section-nav" id="bottom-nav-vve">
+  <button class="bn-btn" onclick="goToHuis()" aria-label="Terug naar het hoofdscherm">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    <span class="bn-label huis-nav-naam">Mijn huis</span>
+  </button>
+  <button class="bn-btn" id="vseg-overzicht" onclick="setVveTab('overzicht')">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="1.5"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01"/></svg>
+    <span class="bn-label">Overzicht</span>
+  </button>
+  <button class="bn-btn" id="vseg-meldingen" onclick="setVveTab('meldingen')">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+    <span class="bn-label">Meldingen</span><span class="seg-count" id="vseg-c-meldingen"></span>
+  </button>
+  <button class="bn-btn" id="vseg-alv" onclick="setVveTab('alv')">
+    <svg class="bn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg>
+    <span class="bn-label">Vergaderingen</span><span class="seg-count" id="vseg-c-alv"></span>
+  </button>
+</nav>
+
 <!-- MODAL -->
 <div class="modal-backdrop" id="modal-backdrop" onclick="closeModalBg(event)">
   <div class="modal">
@@ -1945,6 +1982,8 @@ function saveSettings() {
   appSettings.opleverweek = parseInt(document.getElementById('settings-opleverweek').value) || 29;
   const naamInput = document.getElementById('settings-appnaam');
   if (naamInput) appSettings.appnaam = naamInput.value.trim() || 'Verbouwing huisje OVS';
+  const huisNaamInput = document.getElementById('settings-huisnaam');
+  if (huisNaamInput) appSettings.huisnaam = huisNaamInput.value.trim() || 'Mijn huis';
   localStorage.setItem('ovs-settings', JSON.stringify(appSettings));
   applyAppNaam();
   render();
@@ -1979,6 +2018,7 @@ function openSettings() {
   document.getElementById('settings-startweek').value = appSettings.startweek || 17;
   document.getElementById('settings-opleverweek').value = appSettings.opleverweek;
   document.getElementById('settings-appnaam').value = appSettings.appnaam || 'Verbouwing huisje OVS';
+  document.getElementById('settings-huisnaam').value = appSettings.huisnaam || 'Mijn huis';
   updateThemeBtns();
   const syncEl = document.getElementById('settings-sync-status');
   if (syncEl) syncEl.textContent = supabaseConnected ? '🟢 Verbonden' : '🔴 Niet verbonden';
@@ -2563,10 +2603,15 @@ document.addEventListener('touchend', e => {
     return;
   }
 
+  // Mijn huis: tabbladen in Klusjes/VvE, en terug naar het hoofdscherm
+  if (currentPage === 'huis') return;
+  if (huisSwipe(dx)) return;
+
   // Page swipe mode
   const pages = getEnabledPages();
   const curIdx = pages.indexOf(currentPage);
   if (curIdx === -1) return;
+  if (curIdx === 0 && dx > 0) { goToHuis(); return; }
 
   if (dx < 0 && curIdx < pages.length - 1) {
     navigateToPage(pages[curIdx + 1], null, 'left');
@@ -6181,6 +6226,7 @@ document.addEventListener('keydown', e => {
 // opslaan, Realtime en toegangscontrole precies hetzelfde blijven werken.
 
 const HUIS_PAGES = ['huis', 'klussen', 'vve'];
+let crumbLabelCache = null;
 const ONDERHOUD_SUGGESTIES = [
   { titel: 'CV-ketel onderhoud', interval: 12 },
   { titel: 'Rookmelders testen', interval: 12 },
@@ -6253,11 +6299,19 @@ function applyHuisContext(page) {
   page = page || currentPage;
   const inHuis = HUIS_PAGES.includes(page);
   document.body.classList.toggle('ctx-huis', inHuis);
+  document.body.classList.toggle('ctx-home', page === 'huis');
+  document.body.classList.toggle('ctx-klussen', page === 'klussen');
+  document.body.classList.toggle('ctx-vve', page === 'vve');
+  const huisNaam = appSettings.huisnaam || 'Mijn huis';
+  if (crumbLabelCache !== huisNaam) {
+    crumbLabelCache = huisNaam;
+    document.querySelectorAll('.huis-nav-naam').forEach(el => { el.textContent = huisNaam; });
+  }
   const crumb = document.getElementById('huis-crumb');
-  if (crumb) crumb.hidden = page === 'huis';
+  if (crumb) { crumb.hidden = page === 'huis'; crumb.textContent = '‹ ' + huisNaam; }
   const title = document.getElementById('app-title');
   if (title) {
-    if (page === 'huis') title.textContent = 'Mijn huis';
+    if (page === 'huis') title.textContent = huisNaam;
     else if (page === 'klussen') title.textContent = 'Klusjes & onderhoud';
     else if (page === 'vve') title.textContent = 'VvE';
     else title.textContent = appSettings.appnaam || 'Verbouwing huisje OVS';
@@ -6362,7 +6416,31 @@ function klusSort(a, b) {
   return (b.aangemaakt || '').localeCompare(a.aangemaakt || '');
 }
 
-function setKlusTab(tab) { klusTab = tab; renderKlussen(); }
+const KLUS_TABS = ['klussen', 'onderhoud', 'ideeen'];
+const VVE_TABS = ['overzicht', 'meldingen', 'alv'];
+function animateHuisTab(bodyId, dir) {
+  const el = document.getElementById(bodyId);
+  if (!el || !dir) return;
+  el.classList.remove('hs-in-left', 'hs-in-right');
+  void el.offsetWidth;
+  el.classList.add(dir === 'left' ? 'hs-in-left' : 'hs-in-right');
+}
+function setKlusTab(tab, dir) {
+  if (!dir && tab !== klusTab) dir = KLUS_TABS.indexOf(tab) > KLUS_TABS.indexOf(klusTab) ? 'left' : 'right';
+  klusTab = tab; renderKlussen(); animateHuisTab('klus-tab-body', dir); window.scrollTo(0, 0);
+}
+// Swipen in Klusjes en VvE: tussen tabbladen, en vanaf het eerste tabblad terug naar het hoofdscherm
+function huisSwipe(dx) {
+  const tabs = currentPage === 'klussen' ? KLUS_TABS : currentPage === 'vve' ? VVE_TABS : null;
+  if (!tabs) return false;
+  const cur = currentPage === 'klussen' ? klusTab : vveTab;
+  const set = currentPage === 'klussen' ? setKlusTab : setVveTab;
+  const i = tabs.indexOf(cur);
+  if (dx < 0 && i < tabs.length - 1) set(tabs[i + 1], 'left');
+  else if (dx > 0 && i > 0) set(tabs[i - 1], 'right');
+  else if (dx > 0) goToHuis();
+  return true;
+}
 function addInKlusTab() {
   if (klusTab === 'onderhoud') openOnderhoudModal(null);
   else openKlusModal(null, klusTab === 'ideeen' ? 'idee' : 'klus');
@@ -6442,7 +6520,8 @@ function renderKlussen() {
   const ideeen = h.klussen.filter(k => k.soort === 'idee');
   const ohLate = h.onderhoud.filter(o => onderhoudStatus(o).kleur === 'red').length;
   setText('kseg-c-klussen', open.length ? open.length : '');
-  setText('kseg-c-onderhoud', ohLate ? ohLate + '!' : (h.onderhoud.length || ''));
+  setText('kseg-c-onderhoud', ohLate || '');
+  document.getElementById('kseg-c-onderhoud')?.classList.toggle('urgent', !!ohLate);
   setText('kseg-c-ideeen', ideeen.length || '');
   setText('klus-tab-title', { klussen: 'Klusjes', onderhoud: 'Terugkerend onderhoud', ideeen: 'Ideeën & wensen' }[klusTab]);
 
@@ -6785,7 +6864,10 @@ function renderHuisVve() {
   setText('huis-vve-alv', alv ? huisFmtDate(alv.datum) : '–');
 }
 
-function setVveTab(tab) { vveTab = tab; renderVve(); }
+function setVveTab(tab, dir) {
+  if (!dir && tab !== vveTab) dir = VVE_TABS.indexOf(tab) > VVE_TABS.indexOf(vveTab) ? 'left' : 'right';
+  vveTab = tab; renderVve(); animateHuisTab('vve-tab-body', dir); window.scrollTo(0, 0);
+}
 function addInVveTab() {
   if (vveTab === 'meldingen') openMeldingModal(null);
   else if (vveTab === 'alv') openAlvModal(null);
@@ -6848,6 +6930,7 @@ function renderVve() {
   const vandaag = huisToday();
   const komend = v.vergaderingen.filter(a => a.datum && a.datum >= vandaag);
   setText('vseg-c-meldingen', open.length || '');
+  document.getElementById('vseg-c-meldingen')?.classList.toggle('urgent', !!open.length);
   setText('vseg-c-alv', komend.length || '');
   setText('vve-tab-title', { overzicht: g.naam || 'Mijn VvE', meldingen: 'Meldingen bij de VvE', alv: 'Vergaderingen' }[vveTab]);
   const addBtn = document.getElementById('vve-add-btn');
@@ -7488,7 +7571,13 @@ load().then(() => RenovationAccess.reveal()).catch(() => RenovationAccess.failed
       <div class="settings-section-label">App naam</div>
       <div class="settings-row">
         <div style="flex:1;">
-          <div class="settings-row-label">Projectnaam</div>
+          <div class="settings-row-label">Naam hoofdscherm</div>
+          <input type="text" id="settings-huisnaam" placeholder="Mijn huis" onchange="saveSettings()" style="margin-top:6px;width:100%;background:var(--surface);border:0.5px solid var(--border2);border-radius:var(--radius-sm);padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;">
+        </div>
+      </div>
+      <div class="settings-row">
+        <div style="flex:1;">
+          <div class="settings-row-label">Naam verbouwing</div>
           <input type="text" id="settings-appnaam" placeholder="Verbouwing huisje OVS" onchange="saveSettings()" style="margin-top:6px;width:100%;background:var(--surface);border:0.5px solid var(--border2);border-radius:var(--radius-sm);padding:8px 10px;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--text);outline:none;">
         </div>
       </div>
