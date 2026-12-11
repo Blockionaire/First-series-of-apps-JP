@@ -1208,3 +1208,23 @@ hr.scheiding { border: 0; border-top: 1px solid var(--rand-zacht); margin: 18px 
   border-radius: 50%; font-weight: 700;
 }
 .icoonknop--primair:disabled { opacity: .45; }
+
+/* ------------------------- Nakijken bij inlezen -------------------- */
+/* Per regel: wat het is, en waar het heen gaat. Naast elkaar waar het
+   past, onder elkaar waar het niet past. */
+.regelkeuzes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+.regelkeuze { padding: 6px 8px; font-size: .8rem; flex: 1 1 130px; min-width: 0; }
+
+/* Een signaal waar je op tikt is soms een knop in plaats van een link. */
+button.signaal { width: 100%; text-align: left; font: inherit; color: inherit; }
+
+/* Welke bankrekening erop uitkomt, en of het saldo klopt met de bank. */
+.rekbank { display: block; margin-top: 2px; }
+.rekbank__goed { color: var(--goed); font-weight: 600; margin-left: 4px; }
+.rekbank__mis  { color: var(--let-op); font-weight: 600; margin-left: 4px; }
+
+/* Spaarpotjes naast wat er echt op je spaarrekening staat. */
+.spaarcheck__rij { display: flex; justify-content: space-between; gap: 10px; font-size: .87rem; padding: 3px 0; }
+.spaarcheck__uitkomst { border-top: 1px solid var(--rand-zacht); margin-top: 4px; padding-top: 7px; font-weight: 600; }
+.spaarcheck__uitkomst.is-goed { color: var(--goed); }
+.spaarcheck__uitkomst.is-let-op { color: var(--let-op); }

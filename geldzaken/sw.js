@@ -16,7 +16,7 @@
      een schrijfactie in de cache hangen.
    ===================================================================== */
 
-const CACHE = "geldzaken-v39";
+const CACHE = "geldzaken-v40";
 
 const SCHIL = [
   "./",
@@ -33,6 +33,7 @@ const SCHIL = [
   "js/db.js",
   "js/util.js",
   "js/bereken.js",
+  "js/overboeking.js",
   "js/data/standaard.js",
   "js/views/onderdelen.js",
   "js/views/toegang.js",

@@ -30,6 +30,7 @@ import { esc, geld, datumNL, melding, kiesBestand, leesTekst,
 import { state, bewaarVeelTransacties, raadCategorie, raadPotje, leerRegel,
          standaardRekening, meld, eenvoudig } from "../store.js";
 import * as Bank from "../bank.js";
+import { herkenVerhuizingen, verhuizingBestaatAl, VERHUIZINGEN, soortVerhuizing } from "../overboeking.js";
 import { BANKPROFIELEN } from "../data/standaard.js";
 import { leeg, rekeningOpties, categorieOpties, potjeOpties } from "./onderdelen.js";
 import { ga, eisBewerkrecht } from "../app.js";
@@ -188,9 +189,12 @@ function controleren() {
   /* Op hoofdlijnen denk je in potjes, niet in categorieën. Dus laten we
      bij elke regel zien wat er het meest toe doet. */
   const opPotjes = eenvoudig() && state.potjes.length > 0;
-  const zonderIndeling = teDoen.filter(v => opPotjes
-    ? (v.transactie.soort === "uitgave" && !v.transactie.potje)
-    : !v.transactie.categorie).length;
+  const zonderIndeling = teDoen.filter(v => {
+    const t = v.transactie;
+    if (VERHUIZINGEN.includes(t.soort)) return false;     // geld verhuist, er valt niets in te delen
+    return opPotjes ? (t.soort === "uitgave" && !t.potje) : !t.categorie;
+  }).length;
+  const verhuisd = teDoen.filter(v => VERHUIZINGEN.includes(v.transactie.soort)).length;
 
   return `
     <div class="cijferrij cijferrij--twee">
@@ -203,6 +207,16 @@ function controleren() {
         <div class="cijfer__label">Stonden er al in</div>
       </div>
     </div>
+
+    ${verhuisd ? `
+      <div class="signaal signaal--goed">
+        <span class="signaal__icoon">⇄</span>
+        <span>
+          <span class="signaal__titel">${verhuisd} ${verhuisd === 1 ? "verhuizing" : "verhuizingen"} tussen je eigen rekeningen</span>
+          <span class="signaal__tekst">Herkend aan de rekening van de tegenpartij. Die tellen niet als
+            inkomst of uitgave — naar je spaarrekening telt als sparen.</span>
+        </span>
+      </div>` : ""}
 
     ${zonderIndeling ? `
       <div class="signaal signaal--info">
@@ -222,34 +236,7 @@ function controleren() {
     </div>
 
     <div class="lijst">
-      ${voorstellen.map((v, i) => {
-        const t = v.transactie;
-        return `
-          <div class="rij" style="${v.kies ? "" : "opacity:.5"}">
-            <label class="schakelaar" style="width:26px;height:26px;flex:none">
-              <input type="checkbox" data-kies="${i}" ${v.kies ? "checked" : ""} style="width:26px;height:26px;accent-color:var(--accent);opacity:1;position:static">
-            </label>
-            <span class="rij__midden">
-              <span class="rij__titel">${esc(t.omschrijving || "Zonder omschrijving")}</span>
-              <span class="rij__sub">
-                ${esc(datumNL(t.datum, { kort: true }))}
-                ${v.dubbel ? ` · <span style="color:var(--let-op)">stond er al in</span>` : ""}
-              </span>
-              ${opPotjes && t.soort === "uitgave"
-                ? `<select data-pot="${i}" style="margin-top:6px;padding:6px 8px;font-size:.8rem">
-                     ${potjeOpties(t.potje, { leegLabel: "— zonder potje —" })}
-                   </select>`
-                : opPotjes
-                  ? ""
-                  : `<select data-cat="${i}" style="margin-top:6px;padding:6px 8px;font-size:.8rem">
-                       ${categorieOpties(t.categorie, t.soort === "inkomst" ? "inkomst" : "uitgave")}
-                     </select>`}
-            </span>
-            <span class="rij__rechts">
-              <span class="rij__bedrag ${t.soort === "inkomst" ? "op" : ""}">${t.soort === "inkomst" ? "+" : "−"}${geld(t.bedrag)}</span>
-            </span>
-          </div>`;
-      }).join("")}
+      ${voorstellen.map((v, i) => regelHtml(v, i, opPotjes)).join("")}
     </div>
 
     <div class="knoprij knoprij--gelijk" style="margin-top:16px">
@@ -258,6 +245,105 @@ function controleren() {
         ${teDoen.length} toevoegen
       </button>
     </div>`;
+}
+
+/* ---------------------------------------------------------------
+   Eén regel in het nakijkscherm
+   ---------------------------------------------------------------
+   Drie dingen die je per regel moet kunnen zien en zeggen: van welke
+   rekening hij komt — met twee rekeningen is dat niet vanzelfsprekend —,
+   wat voor geld het is, en waar het heen gaat.
+
+   De soort heeft drie keuzes, niet vijf. "Tussen eigen rekeningen" is
+   genoeg om te zeggen: dit is geen inkomst of uitgave. Of het dan sparen,
+   een opname of een gewone overboeking is volgt uit de soort rekening,
+   en dat rekent de app zelf uit.
+   --------------------------------------------------------------- */
+const rekNaam = id => state.rekeningen.find(r => r.id === id)?.naam || "geen rekening";
+
+const WAT_HET_IS = {
+  sparen: "telt als sparen",
+  opname: "telt als opname van je spaargeld",
+  overboeking: "telt niet als inkomst of uitgave",
+};
+
+function regelHtml(v, i, opPotjes) {
+  const t = v.transactie;
+  const verhuizing = VERHUIZINGEN.includes(t.soort);
+  const keuze = verhuizing ? "eigen" : t.soort === "inkomst" ? "inkomst" : "uitgave";
+  const anderen = state.rekeningen.filter(r => r.id !== v.hier);
+  const met = v.richting === "af" ? t.naarRekening : t.rekening;
+
+  const waar = verhuizing
+    ? `${esc(rekNaam(t.rekening))} → ${esc(rekNaam(t.naarRekening))} · ${WAT_HET_IS[t.soort]}`
+    : esc(rekNaam(t.rekening));
+
+  const bedrag = verhuizing
+    ? `<span class="rij__bedrag dof">⇄ ${geld(t.bedrag)}</span>`
+    : `<span class="rij__bedrag ${t.soort === "inkomst" ? "op" : ""}">${t.soort === "inkomst" ? "+" : "−"}${geld(t.bedrag)}</span>`;
+
+  const kiesSoort = `
+    <select data-soort="${i}" aria-label="Wat is dit?" class="regelkeuze">
+      <option value="uitgave" ${keuze === "uitgave" ? "selected" : ""}>Uitgave</option>
+      <option value="inkomst" ${keuze === "inkomst" ? "selected" : ""}>Inkomst</option>
+      ${anderen.length ? `<option value="eigen" ${keuze === "eigen" ? "selected" : ""}>Tussen eigen rekeningen</option>` : ""}
+    </select>`;
+
+  let tweede = "";
+  if (verhuizing) {
+    tweede = `
+      <select data-met="${i}" aria-label="${v.richting === "af" ? "Naar welke rekening" : "Van welke rekening"}" class="regelkeuze">
+        ${anderen.map(r => `<option value="${esc(r.id)}" ${r.id === met ? "selected" : ""}>${v.richting === "af" ? "naar" : "van"} ${esc(r.naam)}</option>`).join("")}
+      </select>`;
+  } else if (opPotjes && t.soort === "uitgave") {
+    tweede = `<select data-pot="${i}" class="regelkeuze">${potjeOpties(t.potje, { leegLabel: "— zonder potje —" })}</select>`;
+  } else if (!opPotjes) {
+    tweede = `<select data-cat="${i}" class="regelkeuze">${categorieOpties(t.categorie, t.soort === "inkomst" ? "inkomst" : "uitgave")}</select>`;
+  }
+
+  return `
+    <div class="rij" style="${v.kies ? "" : "opacity:.5"}">
+      <label class="schakelaar" style="width:26px;height:26px;flex:none">
+        <input type="checkbox" data-kies="${i}" ${v.kies ? "checked" : ""} style="width:26px;height:26px;accent-color:var(--accent);opacity:1;position:static">
+      </label>
+      <span class="rij__midden">
+        <span class="rij__titel">${esc(t.omschrijving || "Zonder omschrijving")}</span>
+        <span class="rij__sub">
+          ${esc(datumNL(t.datum, { kort: true }))} · ${waar}
+          ${v.dubbel ? ` · <span style="color:var(--let-op)">stond er al in</span>` : ""}
+          ${v.spiegel ? ` · <span style="color:var(--let-op)">andere kant van dezelfde verhuizing</span>` : ""}
+        </span>
+        <span class="regelkeuzes">${kiesSoort}${tweede}</span>
+      </span>
+      <span class="rij__rechts">${bedrag}</span>
+    </div>`;
+}
+
+/* De soort van een regel bijstellen. De kant op die het geld ging komt
+   van je bank en blijft staan: wat jij zegt is alleen wát het is. */
+function zetSoort(v, keuze, met = "") {
+  const t = v.transactie;
+
+  if (keuze === "eigen") {
+    const anderen = state.rekeningen.filter(r => r.id !== v.hier);
+    const eerder = VERHUIZINGEN.includes(t.soort)
+      ? (v.richting === "af" ? t.naarRekening : t.rekening) : "";
+    const ander = met || eerder || anderen[0]?.id || "";
+    const van = v.richting === "af" ? v.hier : ander;
+    const naar = v.richting === "af" ? ander : v.hier;
+    Object.assign(t, {
+      rekening: van, naarRekening: naar,
+      soort: soortVerhuizing(van, naar, state.rekeningen),
+      categorie: "", potje: "",
+    });
+    return;
+  }
+
+  t.soort = keuze === "inkomst" ? "inkomst" : "uitgave";
+  t.rekening = v.hier;
+  t.naarRekening = "";
+  t.categorie = raadCategorie(t.omschrijving, t.soort, v.leersleutel);
+  t.potje = t.soort === "uitgave" ? raadPotje(t.omschrijving, t.categorie, v.leersleutel) : "";
 }
 
 /* ---------------------------------------------------------------
@@ -271,6 +357,16 @@ export function koppel(wortel) {
     }
     if (e.target.matches("[data-kies]")) {
       voorstellen[Number(e.target.dataset.kies)].kies = e.target.checked;
+      return meld();
+    }
+    /* Wat is het: uitgave, inkomst of tussen je eigen rekeningen. Dat
+       verandert welke tweede keuze erbij hoort, dus daarna tekenen. */
+    if (e.target.matches("[data-soort]")) {
+      zetSoort(voorstellen[Number(e.target.dataset.soort)], e.target.value);
+      return meld();
+    }
+    if (e.target.matches("[data-met]")) {
+      zetSoort(voorstellen[Number(e.target.dataset.met)], "eigen", e.target.value);
       return meld();
     }
     /* Zet jij iets ergens anders onder, dan onthoudt de app dat. De
@@ -299,9 +395,9 @@ export function koppel(wortel) {
     if (e.target.closest("[data-kies-bestand]")) return leesBestand();
     if (e.target.closest("[data-opnieuw]")) { herstart(); return meld(); }
     if (e.target.closest("[data-verder]")) return maakVoorstellen();
-    if (e.target.closest("[data-alles]")) { voorstellen.forEach(v => v.kies = true); return meld(); }
+    if (e.target.closest("[data-alles]")) { voorstellen.forEach(v => v.kies = !v.spiegel); return meld(); }
     if (e.target.closest("[data-niets]")) { voorstellen.forEach(v => v.kies = false); return meld(); }
-    if (e.target.closest("[data-alleen-nieuw]")) { voorstellen.forEach(v => v.kies = !v.dubbel); return meld(); }
+    if (e.target.closest("[data-alleen-nieuw]")) { voorstellen.forEach(v => v.kies = !v.dubbel && !v.spiegel); return meld(); }
     if (e.target.closest("[data-toevoegen]")) return toevoegen();
   });
 }
@@ -535,6 +631,8 @@ function verwerkRuwe(ruwe) {
         potje: r.soort === "uitgave" ? raadPotje(r.omschrijving, categorie) : "",
         rekening: rekeningKeuze,
       },
+      hier: rekeningKeuze,
+      richting: r.soort === "inkomst" ? "bij" : "af",
       dubbel: false,
       kies: true,
     };
@@ -568,13 +666,25 @@ function verwerkRuwe(ruwe) {
    bedrag en het begin van de omschrijving.
    --------------------------------------------------------------- */
 function markeerDubbel() {
-  const kenmerken = new Set(state.transacties.map(t => t.bankRef).filter(Boolean));
+  const kenmerken = new Set(state.transacties.flatMap(t => [t.bankRef, t.spiegelRef]).filter(Boolean));
 
   for (const v of voorstellen) {
     const t = v.transactie;
 
-    if (t.bankRef) {
-      v.dubbel = kenmerken.has(t.bankRef);
+    /* De andere kant van een verhuizing in deze zelfde ronde: geen
+       nieuwe boeking, en ook niet "stond er al in" — het is een eigen
+       geval, en zo staat het er ook. */
+    if (v.spiegel) { v.dubbel = false; v.kies = false; continue; }
+
+    if (t.bankRef && kenmerken.has(t.bankRef)) {
+      v.dubbel = true;
+    } else if (verhuizingBestaatAl(t, state.transacties)) {
+      /* De andere kant kwam in een eerdere ronde al binnen. Die had zijn
+         eigen kenmerk, dus daarop herken je hem niet — wel aan dezelfde
+         twee rekeningen, hetzelfde bedrag, bijna dezelfde dag. */
+      v.dubbel = true;
+    } else if (t.bankRef) {
+      v.dubbel = false;
     } else {
       v.dubbel = state.transacties.some(bestaand => {
         if (bestaand.datum !== t.datum) return false;
@@ -632,9 +742,49 @@ async function haalVanBank() {
     return meld();
   }
 
-  voorstellen = uit.transacties.map(r => {
-    const soort = r.soort === "inkomst" ? "inkomst" : "uitgave";
+  /* Eerst kijken wat er tussen je eigen rekeningen verhuisde. Zonder
+     dit werd een storting op je spaarrekening een uitgave én een
+     inkomst — zie overboeking.js. */
+  const rijen = herkenVerhuizingen(uit.transacties, {
+    rekeningen: state.rekeningen,
+    gevolgd: Bank.bank.rekeningen,
+  });
+
+  voorstellen = rijen.map(r => {
     const omschrijving = r.omschrijving || r.tegenpartij || "Bankboeking";
+
+    if (r.verhuizing) {
+      return {
+        transactie: {
+          datum: r.datum || vandaagISO(),
+          bedrag: Math.abs(Number(r.bedrag) || 0),
+          soort: r.verhuizing.soort,
+          omschrijving,
+          categorie: "",
+          potje: "",
+          rekening: r.verhuizing.van,
+          naarRekening: r.verhuizing.naar,
+          bankRef: r.ref || "",
+          /* Het kenmerk van de andere kant, zodat die bij een volgende
+             ronde niet alsnog als losse boeking binnenkomt. */
+          spiegelRef: r.spiegelRef || "",
+          tegenIban: r.iban || "",
+        },
+        leersleutel: r.tegenpartij || omschrijving,
+        /* Waar hij binnenkwam en welke kant op, zodat je de soort hier
+           nog kunt bijstellen zonder dat de richting verloren gaat. */
+        hier: r.appRekening || rekeningKeuze,
+        richting: r.soort === "inkomst" ? "bij" : "af",
+        dubbel: false,
+        /* De andere kant van een verhuizing die er al tussen staat. Die
+           wordt geen tweede boeking: dan zou het saldo van allebei je
+           rekeningen dubbel verschuiven. */
+        spiegel: !!r.spiegel,
+        kies: !r.spiegel,
+      };
+    }
+
+    const soort = r.soort === "inkomst" ? "inkomst" : "uitgave";
     const categorie = raadCategorie(omschrijving, soort, r.tegenpartij);
     return {
       transactie: {
@@ -649,10 +799,16 @@ async function haalVanBank() {
         rekening: r.appRekening || rekeningKeuze,
         /* Het kenmerk van de bank. Hierop ontdubbelen we voortaan. */
         bankRef: r.ref || "",
+        /* De rekening van de tegenpartij. Bewaard, zodat later nog na te
+           gaan is waar iets heen ging — ook als je die rekening pas
+           achteraf aan je boekhouding toevoegt. */
+        tegenIban: r.iban || "",
       },
       /* De naam van de tegenpartij is een veel betere haak om op te
          leren dan de volledige omschrijving. */
       leersleutel: r.tegenpartij || omschrijving,
+      hier: r.appRekening || rekeningKeuze,
+      richting: soort === "inkomst" ? "bij" : "af",
       dubbel: false,
       kies: true,
     };
@@ -719,7 +875,16 @@ function leesBankBedrag(waarde) {
    --------------------------------------------------------------- */
 async function toevoegen() {
   if (!eisBewerkrecht()) return;
-  const lijst = voorstellen.filter(v => v.kies).map(v => v.transactie);
+  /* Een verhuizing die in dit rijtje al voorkomt — omdat je ook de
+     andere kant aanvinkte — gaat er maar één keer in. Anders schoof het
+     saldo van beide rekeningen dubbel. */
+  const lijst = [];
+  const gekozen = voorstellen.filter(x => x.kies);
+  /* De afschrijving eerst: die draagt ook het kenmerk van de andere kant. */
+  for (const v of [...gekozen.filter(x => !x.spiegel), ...gekozen.filter(x => x.spiegel)]) {
+    if (verhuizingBestaatAl(v.transactie, lijst)) continue;
+    lijst.push(v.transactie);
+  }
   if (!lijst.length) return;
 
   await bewaarVeelTransacties(lijst);

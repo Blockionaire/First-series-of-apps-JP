@@ -46,7 +46,7 @@ const UUR = 3600;
    die je krijgt als je het adres gewoon in je browser opent.
 
    Ophogen bij elke wijziging die je moet neerzetten. */
-const VERSIE = "v32";
+const VERSIE = "v33";
 
 /* Hoe lang de toestemming bij de bank geldig is. Zes maanden is wat de
    meeste banken maximaal toestaan; is jouw bank strenger, dan nemen we
@@ -117,6 +117,9 @@ export default {
       }
       if (url.pathname === "/rekeningen" && verzoek.method === "POST") {
         return antwoord(await rekeningen(verzoek, omgeving), 200, herkomst);
+      }
+      if (url.pathname === "/saldo" && verzoek.method === "POST") {
+        return antwoord(await saldo(verzoek, omgeving), 200, herkomst);
       }
       if (url.pathname === "/transacties" && verzoek.method === "POST") {
         return antwoord(await transacties(verzoek, omgeving), 200, herkomst);
@@ -541,6 +544,9 @@ async function rekeningen(verzoek, omgeving) {
       iban: details?.account_id?.iban || details?.iban || "",
       naam: details?.name || details?.product || details?.details || "",
       valuta: details?.currency || "EUR",
+      /* Wat voor rekening het volgens de bank is, zodat een spaarrekening
+         in de app ook als spaarrekening begint. */
+      soort: SOORT_REKENING[details?.cash_account_type] || "",
       /* Blijft gelijk als je opnieuw koppelt, in tegenstelling tot id. */
       kenmerk: details?.identification_hash || "",
     };
@@ -551,6 +557,37 @@ async function rekeningen(verzoek, omgeving) {
     bank: gegevens?.aspsp?.name || "",
     geldigTot: gegevens?.access?.valid_until || null,
   };
+}
+
+/* De soorten die de bank noemt (ISO 20022) naar die van de app. */
+const SOORT_REKENING = { CACC: "betaal", TRAN: "betaal", CASH: "betaal", SVGS: "spaar", MOMA: "spaar" };
+
+/* Wat er volgens de bank nu op een rekening staat. Een bank geeft vaak
+   meerdere standen; we nemen de geboekte als die er is, want daar
+   rekent de app ook mee — een reservering van de pinautomaat nog niet. */
+const VOORKEUR_SALDO = ["CLBD", "ITBD", "XPCD", "ITAV", "CLAV", "OPBD"];
+
+async function saldo(verzoek, omgeving) {
+  const gegevens = await lijf(verzoek);
+  sessieUit(gegevens);
+  const rekening = String(gegevens?.rekening || "").trim();
+  if (!/^[\w-]{1,100}$/.test(rekening)) throw mis("Geen geldige rekening.");
+
+  const uit = await bij(omgeving, `/accounts/${encodeURIComponent(rekening)}/balances`);
+  const standen = (uit?.balances || [])
+    .map(b => ({
+      bedrag: Number(b?.balance_amount?.amount),
+      soort: String(b?.balance_type || ""),
+      datum: String(b?.reference_date || b?.last_change_date_time || "").slice(0, 10),
+      valuta: b?.balance_amount?.currency || "EUR",
+    }))
+    .filter(b => isFinite(b.bedrag));
+  if (!standen.length) return { saldo: null };
+
+  const rang = b => { const i = VOORKEUR_SALDO.indexOf(b.soort); return i < 0 ? 99 : i; };
+  standen.sort((a, b) => rang(a) - rang(b));
+  const beste = standen[0];
+  return { saldo: beste.bedrag, soort: beste.soort, datum: beste.datum || null, valuta: beste.valuta };
 }
 
 async function transacties(verzoek, omgeving) {
