@@ -503,6 +503,15 @@ textarea.invoer.groeit{
 }
 .sugg.schap button i{font-style:normal; opacity:.6; font-size:12.5px;}
 
+/* In een gerecht staat het schap onder het ingrediënt waar je op dát
+   moment in typt — één rij, niet onder alle regels tegelijk. Hij schuift
+   mee en staat tussen de regels in, dus hij hoort bij de lijst. */
+#gb-schap{
+  margin:0; padding:1px 10px 9px; background:var(--card);
+  border-bottom:1px solid var(--line);
+}
+#gb-schap:last-child{border-bottom:none;}
+
 /* ---------- thuis: het dashboard ---------- */
 .thuis{display:flex; flex-direction:column; gap:12px; padding-top:14px;}
 .kaart{
@@ -7059,12 +7068,48 @@ function sheetGerechtBewerk(bestaand, concept){
       vak.scrollTop = pos;
       bindIng();
     };
+    /* Het schap, maar dan onder de regel waar je in typt. Eén rij tegelijk:
+       suggesties onder elk ingrediënt zou een muur van knopjes zijn. */
+    const schapWeg = () => { const v = $("#gb-schap"); if(v) v.remove(); };
+    const toonSchap = idx => {
+      const veld = document.querySelector(`[data-inaam="${idx}"]`);
+      if(!veld){ schapWeg(); return; }
+      const uit = zoekSchap(veld.value, 4, f.ingredienten.map(i => i.naam || ""));
+      if(!uit.length){ schapWeg(); return; }
+      let vak = $("#gb-schap");
+      if(!vak){ vak = document.createElement("div"); vak.id = "gb-schap"; vak.className = "sugg schap"; }
+      vak.innerHTML = uit.map((p, n) => `<button type="button" data-ischap="${n}">${esc(p.naam)}${
+        p.hoeveelheid ? `<i>${esc(p.hoeveelheid)}</i>` : ""}</button>`).join("");
+      veld.closest(".ingrij").insertAdjacentElement("afterend", vak);
+      vak.querySelectorAll("[data-ischap]").forEach(b => b.onclick = () => {
+        const p = uit[+b.dataset.ischap], ing = f.ingredienten[idx];
+        if(!ing) return;
+        ing.naam = p.naam;
+        /* een maat die je zelf hebt ingevuld laten we staan */
+        if(!String(ing.hoeveelheid || "").trim()) ing.hoeveelheid = p.hoeveelheid;
+        if(catBestaat(p.cat)) ing.cat = p.cat;
+        tril(6);
+        hertekenIng();
+        document.querySelector(`[data-inaam="${idx}"]`)?.focus();
+      });
+    };
+
+    /* Klaar met deze lijst? Dan hoeven die knopjes er ook niet meer te staan.
+       Met addEventListener en niet via .onfocusout: dat laatste zet wel een
+       property, maar sluit hem niet aan als luisteraar. Eén keer hier, want
+       #gb-ing blijft bestaan terwijl bindIng() steeds opnieuw draait. */
+    const ingLijst = $("#gb-ing");
+    if(ingLijst) ingLijst.addEventListener("focusout", e => {
+      if(!ingLijst.contains(e.relatedTarget)) schapWeg();
+    });
+
     const bindIng = () => {
       laatAllesGroeien($("#gb-ing"));
       $$("[data-inaam]").forEach(el => el.oninput = () => {
         f.ingredienten[+el.dataset.inaam].naam = eenRegel(el.value);
         const geraden = raadCategorie(el.value);
         if(geraden) f.ingredienten[+el.dataset.inaam].cat = geraden;
+        toonSchap(+el.dataset.inaam);
       });
       $$("[data-ihoev]").forEach(el => el.oninput = () => {
         f.ingredienten[+el.dataset.ihoev].hoeveelheid = el.value;

@@ -105,7 +105,9 @@ De eerste keer staat er in plaats daarvan een startkaart met drie stappen om op 
   boodschappen die de app zelf kent, met de verpakking die je normaal koopt. Typ `halfvolle`
   en je krijgt *Halfvolle melk · 1 L*; één tik vult naam, hoeveelheid én categorie. Wat
   jullie zelf vaak kopen staat altijd bovenaan, want dat weet het beter. Werkt ook bij de
-  vaste boodschappen. Zie [Waarom geen AH- of Jumbo-assortiment?](#waarom-geen-ah--of-jumbo-assortiment)
+  vaste boodschappen en in de **ingrediënten van een gerecht** — daar verschijnt de rij
+  onder de regel waar je op dát moment in typt, en schuift hij mee als je naar de volgende
+  gaat. Zie [Waarom geen AH- of Jumbo-assortiment?](#waarom-geen-ah--of-jumbo-assortiment)
 - **Spoed** ⚡ zet iets bovenaan de lijst.
 - **Afvinken** met één tik: het bolletje loopt groen vol en de tekst wordt doorgestreept.
   Afgevinkte boodschappen zakken naar *In de kar*, met wie het gehaald heeft en hoe laat.
@@ -401,6 +403,9 @@ Wat wél werkt, werkt dan ook:
   boodschappen met verpakking en categorie, ongeveer 8 KB. Offline, direct, en meteen goed
   voor iedereen met wie je de app deelt. Hij is met opzet niet compleet: wat jullie zelf
   kopen onthoudt de app al, en die eigen geschiedenis staat altijd bóven het schap.
+  Te vinden bij het toevoegen van een boodschap, bij de vaste boodschappen en in de
+  ingrediënten van een gerecht. Daar is het één rij die meeschuift naar het veld waar je
+  in typt: suggesties onder elk ingrediënt tegelijk zou een muur van knopjes zijn.
 - Elk woord uit het schap voedt ook het **raden van categorieën**, dus "kastanjechampignons"
   en "vaatwastabletten" landen nu vanzelf goed — ook in de ingrediënten van een gerecht.
 
