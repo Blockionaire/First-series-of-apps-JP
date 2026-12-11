@@ -92,7 +92,7 @@ export const bank = {
    mist hij reparaties die hier allang zijn gedaan en zoek je een fout op
    de verkeerde plek. Ophogen zodra de app iets nodig heeft dat alleen in
    een nieuwere dienst zit. */
-export const DIENST_NODIG = 32;
+export const DIENST_NODIG = 33;
 
 const versieNummer = v => {
   const m = /^v(\d+)$/.exec(String(v || "").trim());
@@ -628,6 +628,8 @@ export async function kiesRekeningen(lijst) {
       id: r.id,
       iban,
       naam: r.naam || bestond?.naam || "",
+      soort: r.soort || bestond?.soort || "",
+      saldo: bestond?.saldo || null,
       appRekening: bestond?.appRekening || rekeningMetIban(iban)?.id || "",
     };
   });
@@ -684,6 +686,48 @@ export async function loskoppelen() {
 }
 
 /* ---------------------------------------------------------------
+   Wat er volgens je bank op staat
+   ---------------------------------------------------------------
+   Per gevolgde rekening de stand die de bank noemt, met de dag waarop
+   die gold. Daarmee laat het rekeningenscherm zien of de app nog klopt.
+
+   Een dienst van vóór v33 kent dit niet; dan staat er gewoon niets en
+   werkt al het andere als vanouds. Mislukt het, dan houden we de vorige
+   stand: die is nog steeds wat de bank toen zei.
+   --------------------------------------------------------------- */
+export async function haalSaldi() {
+  if (!gekoppeld() || !bank.rekeningen.length) return 0;
+  let gelukt = 0;
+  for (const r of bank.rekeningen) {
+    try {
+      const uit = await roep("/saldo", { methode: "POST", lijf: { sessie: bank.sessie, rekening: r.id } });
+      if (typeof uit.saldo === "number" && isFinite(uit.saldo)) {
+        r.saldo = { bedrag: uit.saldo, datum: uit.datum || null, opgehaald: Date.now() };
+        gelukt++;
+      }
+    } catch (fout) {
+      spoorBij(`saldo ophalen lukte niet: ${fout.message}`);
+      /* Een oude dienst: de volgende rekening gaat net zo. */
+      if (/onbekend pad/i.test(fout.message)) break;
+    }
+  }
+  if (gelukt) { await bewaar(); meld(); }
+  return gelukt;
+}
+
+/* De stand van de bank voor een rekening in je boekhouding: de som van
+   de bankrekeningen die erop uitkomen. Null als we het niet weten. */
+export function bankSaldoVan(appRekeningId) {
+  const erop = bank.rekeningen.filter(r => r.appRekening === appRekeningId);
+  if (!erop.length || erop.some(r => !r.saldo)) return null;
+  return {
+    bedrag: Math.round(erop.reduce((s, r) => s + r.saldo.bedrag, 0) * 100) / 100,
+    datum: erop.map(r => r.saldo.datum).filter(Boolean).sort()[0] || null,
+    opgehaald: Math.min(...erop.map(r => r.saldo.opgehaald || 0)),
+  };
+}
+
+/* ---------------------------------------------------------------
    Ophalen
    --------------------------------------------------------------- */
 export async function haalTransacties({ vanaf = null, alles = false } = {}) {
@@ -714,6 +758,9 @@ export async function haalTransacties({ vanaf = null, alles = false } = {}) {
 
     bank.laatst = Date.now();
     await bewaar();
+    /* Meteen de standen erbij: dan zie je na het nakijken of het klopt.
+       Lukt dat niet, dan zijn de boekingen er toch. */
+    haalSaldi().catch(() => {});
     return { transacties: alle, afgekapt };
   } catch (e) {
     bank.fout = e.message;

@@ -158,6 +158,26 @@ export function maandOverzicht(state, maand) {
   const sparenTotaal = som(sparenTransacties);
   const opnameTotaal = som(opnames);
 
+  /* Plan en uitvoering niet bij elkaar optellen.
+
+     Een spaarpotje van 200 per maand zet dat bedrag op papier opzij.
+     Maak je die 200 ook echt over naar je spaarrekening, dan is dat de
+     uitvoering van hetzelfde plan — niet nog eens 200. Telden we beide,
+     dan leek er 400 minder vrij te besteden dan er werkelijk was.
+
+     Dus: wat je naar een andere rekening verhuisde telt tegen het plan
+     in, tot het plan op is; alleen wat erboven komt is extra. Een storting
+     in een bepaald potje of doel blijft wat hij altijd was: iets bovenop. */
+  const geplandSparen = potjesAan
+    ? state.potjes.filter(p => p.actief !== false && (p.startMaand || "2000-01") <= maand
+        && potSoort(p) === "sparen")
+        .reduce((s, p) => s + (Number(p.maandelijks) || 0), 0)
+    : 0;
+  const verhuisdNaarSpaar = som(sparenTransacties.filter(t => t.naarRekening && !t.potje && !t.doel));
+  const overigSparen = sparenTotaal - verhuisdNaarSpaar;
+  const spaarDeel = Math.max(geplandSparen, verhuisdNaarSpaar) + overigSparen;
+  const overigePotjes = potjesAutomatisch - geplandSparen;
+
   /* Nog te verwachten: vaste lasten die deze maand nog niet geboekt
      zijn, en vast inkomen dat nog moet komen. */
   const nogTeBetalen = vast.filter(v => !v.betaald && v.soort === "uitgave");
@@ -166,7 +186,7 @@ export function maandOverzicht(state, maand) {
   const verwachtErin = nogTeOntvangen.reduce((s, v) => s + v.verwacht, 0);
 
   const uitgavenTotaal = vastTotaal + variabelTotaal + potjeTotaal;
-  const saldo = inkomsten - vastTotaal - variabelTotaal - sparenTotaal - potjesAutomatisch + opnameTotaal;
+  const saldo = inkomsten - vastTotaal - variabelTotaal - overigePotjes - spaarDeel + opnameTotaal;
 
   /* Wat er nog te besteden is als alles wat nog komt ook gebeurt. */
   const vrijTeBesteden = saldo - verwachtEruit + verwachtErin;
@@ -179,7 +199,7 @@ export function maandOverzicht(state, maand) {
   const perDag = dagNu > 0 ? variabelTotaal / dagNu : 0;
   const prognoseVariabel = isDezeMaand ? perDag * dagen : variabelTotaal;
   const prognoseSaldo = isDezeMaand
-    ? inkomsten + verwachtErin - vastTotaal - verwachtEruit - prognoseVariabel - sparenTotaal - potjesAutomatisch + opnameTotaal
+    ? inkomsten + verwachtErin - vastTotaal - verwachtEruit - prognoseVariabel - overigePotjes - spaarDeel + opnameTotaal
     : saldo;
 
   return {
@@ -188,12 +208,13 @@ export function maandOverzicht(state, maand) {
     vastTotaal, verwachtEruit,
     variabelTotaal, potjeTotaal, sparenTotaal, opnameTotaal, potjesAutomatisch,
     uitgavenTotaal,
-    apart: sparenTotaal + potjesAutomatisch,
+    apart: overigePotjes + spaarDeel,
+    gespaardEcht: verhuisdNaarSpaar + overigSparen - opnameTotaal,
     saldo, vrijTeBesteden,
     perDag, prognoseVariabel, prognoseSaldo,
     dagenOver: isDezeMaand ? Math.max(0, dagen - dagNu) : 0,
     isDezeMaand,
-    spaarquote: inkomsten > 0 ? (sparenTotaal + potjesAutomatisch + Math.max(0, saldo)) / inkomsten : 0,
+    spaarquote: inkomsten > 0 ? (overigePotjes + spaarDeel + Math.max(0, saldo)) / inkomsten : 0,
     lijsten: { vasteUitgaven, variabel, uitPotje, sparenTransacties, opnames },
   };
 }

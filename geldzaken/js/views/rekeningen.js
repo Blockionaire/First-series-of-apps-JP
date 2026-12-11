@@ -6,12 +6,18 @@
    ging. Klopt dat niet meer met je bank, dan zet je het hier met één
    knop weer gelijk — dat verschil wordt een correctieboeking, zodat je
    later kunt terugzien wanneer dat gebeurde.
+
+   Lees je je bank uit, dan staat hier ook welke bankrekening op welke
+   rekening uitkomt, en wat de bank zelf als saldo noemt. Zo zie je in
+   één oogopslag of de app nog klopt met de werkelijkheid.
    ===================================================================== */
 
 import { esc, geld, lijn, melding, bevestig, dialoog, leesBedrag,
-         maandLabel, vandaagISO } from "../util.js";
-import { state, legeRekening, bewaarRekening, wisRekening,
-         legeTransactie, bewaarTransactie } from "../store.js";
+         maandLabel, vandaagISO, datumNL } from "../util.js";
+import { state, meld, legeRekening, bewaarRekening, wisRekening,
+         legeTransactie, bewaarTransactie, wisTransactie } from "../store.js";
+import * as Bank from "../bank.js";
+import { vermoedelijkeVerhuizingen, voegSamen, kaalIban } from "../overboeking.js";
 import { rekeningenMetSaldo, vermogen, vermogenVerloop, rekeningSaldo } from "../bereken.js";
 import { leeg } from "./onderdelen.js";
 import { KLEUREN } from "../data/standaard.js";
@@ -34,14 +40,76 @@ const SOORTEN_REKENING = {
 /* ---------------------------------------------------------------
    Tekenen
    --------------------------------------------------------------- */
+const bankLabel = b => b.naam && b.iban ? `${b.naam} · ${kortIban(b.iban)}` : (b.iban || b.naam || "Bankrekening");
+const kortIban = iban => {
+  const k = kaalIban(iban);
+  return k.length > 8 ? `${k.slice(0, 4)} ··${k.slice(-4)}` : k;
+};
+
+/* Bankrekeningen die je volgt maar die nog nergens op uitkomen — of op
+   een rekening die je inmiddels hebt weggegooid. */
+const losseBankrekeningen = () =>
+  Bank.bank.rekeningen.filter(b => !state.rekeningen.some(r => r.id === b.appRekening));
+
+const gekoppeldAan = appId => Bank.bank.rekeningen.filter(b => b.appRekening === appId);
+
+function signalen() {
+  const uit = [];
+
+  for (const b of losseBankrekeningen()) {
+    uit.push(`
+      <button class="signaal signaal--let-op signaal--klik" data-bank-koppel="${esc(b.id)}">
+        <span class="signaal__icoon" aria-hidden="true">🔗</span>
+        <span>
+          <span class="signaal__titel">${esc(bankLabel(b))} hangt nog nergens aan</span>
+          <span class="signaal__tekst">Kies op welke rekening hieronder de boekingen van deze bankrekening komen.</span>
+        </span>
+        <span class="signaal__pijl dof" aria-hidden="true">›</span>
+      </button>`);
+  }
+
+  const paren = vermoedelijkeVerhuizingen(state.transacties, state.rekeningen, Bank.bank.rekeningen);
+  if (paren.length) {
+    uit.push(`
+      <button class="signaal signaal--let-op signaal--klik" data-verhuizingen>
+        <span class="signaal__icoon" aria-hidden="true">⇄</span>
+        <span>
+          <span class="signaal__titel">${paren.length === 1 ? "1 overboeking" : `${paren.length} overboekingen`} tussen je eigen rekeningen dubbel geteld</span>
+          <span class="signaal__tekst">Ze staan nu als inkomst én uitgave, waardoor je inkomen en uitgaven te hoog lijken. Tik om ze recht te zetten.</span>
+        </span>
+        <span class="signaal__pijl dof" aria-hidden="true">›</span>
+      </button>`);
+  }
+  return uit.join("");
+}
+
+function bankRegel(r) {
+  const banken = gekoppeldAan(r.id);
+  if (!banken.length) return "";
+  const stand = Bank.bankSaldoVan(r.id);
+  const verschil = stand ? Math.round((stand.bedrag - r.saldo) * 100) / 100 : 0;
+  const klopt = stand && Math.abs(verschil) < 0.005;
+
+  return `
+    <span class="rij__sub rekbank">
+      🔗 ${esc(banken.map(b => kortIban(b.iban) || b.naam || "bank").join(" + "))}
+      ${stand ? ` · bank ${geld(stand.bedrag)}${stand.datum ? ` (${esc(datumNL(stand.datum, { kort: true, metJaar: false }))})` : ""}
+        ${klopt ? `<span class="rekbank__goed">klopt ✓</span>`
+                : `<span class="rekbank__mis">${geld(verschil, { teken: true })} verschil</span>`}` : ""}
+    </span>`;
+}
+
 export function html() {
   const rekeningen = rekeningenMetSaldo(state);
   if (!rekeningen.length) {
     return `
+      ${signalen()}
       ${leeg({
         icoon: "🏦",
         titel: "Nog geen rekeningen",
-        tekst: "Zet je betaalrekening en spaarrekening erin, dan houdt de app je vermogen vanzelf bij.",
+        tekst: Bank.bank.rekeningen.length
+          ? "Maak voor elke bankrekening die je uitleest een rekening aan — of tik hierboven, dan doet de app het voor je."
+          : "Zet je betaalrekening en spaarrekening erin, dan houdt de app je vermogen vanzelf bij.",
       })}
       <button class="knop knop--primair knop--breed" data-nieuw>Rekening toevoegen</button>`;
   }
@@ -50,6 +118,7 @@ export function html() {
   const verloop = vermogenVerloop(state, 12);
   const eersteMaand = verloop[0];
   const groei = totaal - eersteMaand.waarde;
+  const metBank = Bank.gekoppeld() && Bank.bank.rekeningen.length;
 
   return `
     <div class="hero" style="margin-bottom:14px">
@@ -61,6 +130,8 @@ export function html() {
       <div style="margin-top:14px">${lijn(verloop, { kleur: groei >= 0 ? "var(--accent)" : "var(--uitgave)" })}</div>
     </div>
 
+    ${signalen()}
+
     <div class="lijst">
       ${rekeningen.map(r => `
         <div class="rij">
@@ -71,9 +142,10 @@ export function html() {
             <span class="rij__titel">${esc(r.naam)} ${r.standaard ? `<span class="label">standaard</span>` : ""}</span>
             <span class="rij__sub">
               ${esc(SOORTEN_REKENING[r.soort]?.label || "")}
-              ${r.iban ? ` · ${esc(r.iban)}` : ""}
+              ${r.iban && !gekoppeldAan(r.id).length ? ` · ${esc(r.iban)}` : ""}
               ${r.telMee === false ? " · telt niet mee" : ""}
             </span>
+            ${bankRegel(r)}
           </span>
           <span class="rij__rechts">
             <span class="rij__bedrag ${r.saldo < 0 ? "af" : ""}">${geld(r.saldo)}</span>
@@ -83,10 +155,15 @@ export function html() {
     </div>
 
     <button class="knop knop--primair knop--breed" data-nieuw style="margin-top:16px">Rekening toevoegen</button>
+    ${metBank ? `<button class="knop knop--rand knop--breed" data-standen style="margin-top:8px">Saldo's ophalen bij je bank</button>` : ""}
 
     <p class="veld__hint" style="margin-top:14px">
-      Met 🔄 zet je het saldo gelijk met je bank. Het verschil wordt een correctieboeking,
-      zodat je later ziet wanneer en hoeveel er is bijgesteld.
+      ${metBank
+        ? "🔗 laat zien welke bankrekening op welke rekening uitkomt. Tik op een rekening om dat te veranderen. "
+          + "Wijkt het saldo af van wat je bank zegt, dan mist er meestal nog een boeking — haal eerst op en kijk na. "
+          + "Klopt het daarna nog niet, dan zet 🔄 het gelijk met een correctieboeking."
+        : "Met 🔄 zet je het saldo gelijk met je bank. Het verschil wordt een correctieboeking, "
+          + "zodat je later ziet wanneer en hoeveel er is bijgesteld."}
     </p>`;
 }
 
@@ -104,7 +181,176 @@ export function koppel(wortel) {
 
     const bij = e.target.closest("[data-bijwerken]");
     if (bij) return werkSaldoBij(state.rekeningen.find(r => r.id === bij.dataset.bijwerken));
+
+    const bankKoppel = e.target.closest("[data-bank-koppel]");
+    if (bankKoppel) return koppelBankrekening(bankKoppel.dataset.bankKoppel);
+
+    if (e.target.closest("[data-verhuizingen]")) return zetVerhuizingenRecht();
+
+    const standen = e.target.closest("[data-standen]");
+    if (standen) {
+      standen.disabled = true;
+      standen.textContent = "Bezig…";
+      try {
+        const aantal = await Bank.haalSaldi();
+        melding(aantal
+          ? "Saldo's van je bank opgehaald."
+          : Bank.dienstVerouderd()
+            ? "Je bankdienst is te oud om saldo's te geven. Zet bank/worker.js opnieuw neer."
+            : "Je bank gaf geen saldo's terug.", aantal ? "goed" : "fout");
+      } catch (fout) {
+        melding(fout.message || "Ophalen lukte niet.", "fout");
+      }
+      meld();
+    }
   });
+}
+
+/* ---------------------------------------------------------------
+   Een bankrekening ergens aan hangen
+   ---------------------------------------------------------------
+   Kiezen uit wat er is, of meteen een nieuwe rekening maken met de
+   naam, IBAN en soort die de bank opgeeft.
+   --------------------------------------------------------------- */
+async function koppelBankrekening(bankId) {
+  if (!eisBewerkrecht()) return;
+  const b = Bank.bank.rekeningen.find(x => x.id === bankId);
+  if (!b) return;
+
+  /* Wat het meest voor de hand ligt bovenaan: dezelfde IBAN, dan
+     dezelfde soort. */
+  const zelfde = Bank.rekeningMetIban(b.iban);
+
+  const keuze = await dialoog({
+    titel: "Waar komt deze op uit?",
+    inhoud: `
+      <p class="dialoog__tekst">
+        Boekingen van <strong>${esc(bankLabel(b))}</strong> komen op de rekening die je hier kiest.
+        Het saldo daarvan volgt dan wat er bij je bank gebeurt.
+      </p>
+      <div class="lijst">
+        ${state.rekeningen.map(r => `
+          <button class="rij" data-kies="${esc(r.id)}">
+            <span class="rij__icoon">${esc(SOORTEN_REKENING[r.soort]?.icoon || "💳")}</span>
+            <span class="rij__midden">
+              <span class="rij__titel">${esc(r.naam)}${zelfde?.id === r.id ? ` <span class="label">zelfde IBAN</span>` : ""}</span>
+              <span class="rij__sub">${esc(SOORTEN_REKENING[r.soort]?.label || "")}${gekoppeldAan(r.id).length ? " · heeft al een bankrekening" : ""}</span>
+            </span>
+          </button>`).join("")}
+        <button class="rij" data-kies="nieuw">
+          <span class="rij__icoon">＋</span>
+          <span class="rij__midden">
+            <span class="rij__titel">Nieuwe rekening hiervoor maken</span>
+            <span class="rij__sub">${esc(b.soort === "spaar" ? "Als spaarrekening" : "Als betaalrekening")}, met de naam en IBAN van je bank</span>
+          </span>
+        </button>
+      </div>`,
+    knoppen: [{ label: "Annuleren", waarde: null }],
+    opOpenen: (laag, sluit) => {
+      laag.addEventListener("click", e => {
+        const rij = e.target.closest("[data-kies]");
+        if (rij) sluit(rij.dataset.kies);
+      });
+    },
+  });
+  if (!keuze) return;
+
+  let doel = state.rekeningen.find(r => r.id === keuze);
+  if (keuze === "nieuw") {
+    doel = legeRekening({
+      naam: b.naam || (b.soort === "spaar" ? "Spaarrekening" : "Betaalrekening"),
+      soort: b.soort || "betaal",
+      iban: b.iban || "",
+      standaard: !state.rekeningen.length,
+    });
+    await bewaarRekening(doel);
+  } else if (doel && !doel.iban && b.iban) {
+    /* Met de IBAN erbij herkent de app overboekingen naar deze rekening
+       ook vanaf een andere rekening. */
+    await bewaarRekening({ ...doel, iban: b.iban });
+  }
+  if (!doel) return;
+
+  await Bank.koppelAanRekening(b.id, doel.id);
+  melding(`${bankLabel(b)} komt nu op ${doel.naam}.`, "goed");
+  meld();
+}
+
+/* ---------------------------------------------------------------
+   Overboekingen die als inkomst én uitgave binnenkwamen
+   ---------------------------------------------------------------
+   Van vóór de app ze herkende: een uitgave op de ene rekening en een
+   inkomst van hetzelfde bedrag op een andere, binnen een paar dagen.
+   Je ziet ze allemaal, vinkt uit wat toch iets anders was, en de rest
+   wordt één boeking die geld verplaatst. Wat je uitvinkte vragen we
+   niet opnieuw.
+   --------------------------------------------------------------- */
+async function zetVerhuizingenRecht() {
+  if (!eisBewerkrecht()) return;
+  const paren = vermoedelijkeVerhuizingen(state.transacties, state.rekeningen, Bank.bank.rekeningen);
+  if (!paren.length) return melding("Er staat niets meer dubbel.", "goed");
+
+  const naam = id => state.rekeningen.find(r => r.id === id)?.naam || "?";
+  const WAT = { sparen: "telt als sparen", opname: "telt als opname uit sparen", overboeking: "telt nergens mee" };
+  const gekozen = new Set(paren.map((_, i) => i));
+
+  const klaar = await dialoog({
+    titel: "Overboekingen rechtzetten",
+    breed: true,
+    inhoud: `
+      <p class="dialoog__tekst">
+        Dit lijkt geld dat van de ene naar de andere eigen rekening ging. Nu staat het
+        er twee keer: als uitgave én als inkomst. Rechtgezet wordt elk paar één overboeking —
+        je saldo's blijven gelijk, maar je inkomen en uitgaven kloppen weer.
+        Vink uit wat toch iets anders was.
+      </p>
+      <div class="lijst">
+        ${paren.map((p, i) => `
+          <button class="rij" data-kies="${i}" aria-pressed="true">
+            <span class="rij__icoon">⇄</span>
+            <span class="rij__midden">
+              <span class="rij__titel">${esc(naam(p.van))} → ${esc(naam(p.naar))}</span>
+              <span class="rij__sub">${esc(datumNL(p.af.datum, { kort: true }))} · ${esc(p.af.omschrijving || p.bij.omschrijving || "")}</span>
+              <span class="rij__sub">${esc(WAT[p.soort])}</span>
+            </span>
+            <span class="rij__rechts">
+              <span class="rij__bedrag">${geld(p.bedrag)}</span>
+              <span data-vink>✓</span>
+            </span>
+          </button>`).join("")}
+      </div>`,
+    knoppen: [
+      { label: "Annuleren", waarde: null },
+      { label: "Rechtzetten", soort: "primair", waardeUit: () => [...gekozen] },
+    ],
+    opOpenen: laag => {
+      laag.addEventListener("click", e => {
+        const rij = e.target.closest("[data-kies]");
+        if (!rij) return;
+        const i = Number(rij.dataset.kies);
+        if (gekozen.has(i)) gekozen.delete(i); else gekozen.add(i);
+        rij.setAttribute("aria-pressed", String(gekozen.has(i)));
+        rij.querySelector("[data-vink]").textContent = gekozen.has(i) ? "✓" : "";
+      });
+    },
+  });
+  if (!klaar) return;
+
+  let samen = 0;
+  for (let i = 0; i < paren.length; i++) {
+    const p = paren[i];
+    if (gekozen.has(i)) {
+      await bewaarTransactie(voegSamen(p));
+      await wisTransactie(p.bij.id);
+      samen++;
+    } else {
+      /* Je zei dat het iets anders was: niet nog eens vragen. */
+      await bewaarTransactie({ ...p.af, geenVerhuizing: true });
+    }
+  }
+  melding(samen
+    ? `${samen === 1 ? "1 overboeking" : `${samen} overboekingen`} rechtgezet.`
+    : "Niets veranderd; deze vragen we niet opnieuw.", "goed");
 }
 
 /* ---------------------------------------------------------------
@@ -113,14 +359,20 @@ export function koppel(wortel) {
 async function werkSaldoBij(rekening) {
   if (!rekening || !eisBewerkrecht()) return;
   const berekend = rekeningSaldo(state, rekening.id);
+  /* Weet de bank het, dan staat dat al klaar. */
+  const stand = Bank.bankSaldoVan(rekening.id);
+  const voorstel = stand ? stand.bedrag : berekend;
 
   const nieuw = await dialoog({
     titel: `Saldo van ${rekening.naam}`,
     inhoud: `
-      <p class="dialoog__vraag">Volgens de app staat er <strong>${geld(berekend)}</strong>. Wat zegt je bank?</p>
+      <p class="dialoog__vraag">Volgens de app staat er <strong>${geld(berekend)}</strong>.
+        ${stand ? `Je bank zei${stand.datum ? ` op ${esc(datumNL(stand.datum, { kort: true }))}` : ""}: <strong>${geld(stand.bedrag)}</strong>.` : "Wat zegt je bank?"}</p>
+      ${stand ? `<p class="dialoog__tekst">Mist er nog een boeking? Haal dan eerst op en kijk na —
+        een correctie maakt het saldo goed, maar zegt niet wáár het geld heen ging.</p>` : ""}
       <div class="veld">
         <label for="wsaldo">Werkelijk saldo</label>
-        <input type="text" id="wsaldo" inputmode="decimal" value="${String(berekend).replace(".", ",")}">
+        <input type="text" id="wsaldo" inputmode="decimal" value="${String(voorstel).replace(".", ",")}">
       </div>`,
     knoppen: [
       { label: "Annuleren", waarde: null },
@@ -210,6 +462,26 @@ async function bewerkRekening(bestaand) {
           <span class="schakelaar__spoor"></span>
         </label>
       </div>
+      ${Bank.bank.rekeningen.length ? `
+        <div class="veld">
+          <span class="veld__label">Bankrekening</span>
+          <div class="lijst" id="rbank">
+            ${Bank.bank.rekeningen.map(b => {
+              const hier = b.appRekening === r.id;
+              const elders = !hier && state.rekeningen.find(x => x.id === b.appRekening);
+              return `
+                <button type="button" class="rij" data-bankkies="${esc(b.id)}" aria-pressed="${hier}">
+                  <span class="rij__icoon">🔗</span>
+                  <span class="rij__midden">
+                    <span class="rij__titel">${esc(b.naam || b.iban || "Bankrekening")}</span>
+                    <span class="rij__sub">${esc(b.iban || "")}${elders ? ` · nu op ${esc(elders.naam)}` : ""}</span>
+                  </span>
+                  <span class="rij__rechts" data-vink>${hier ? "✓" : ""}</span>
+                </button>`;
+            }).join("")}
+          </div>
+          <span class="veld__hint">Boekingen van wat je aanvinkt komen op deze rekening.</span>
+        </div>` : ""}
       ${nieuw ? "" : `<button class="knop knop--rand knop--breed" data-verwijder style="margin-top:12px">Rekening verwijderen</button>`}`,
     knoppen: [
       { label: "Annuleren", waarde: null },
@@ -227,11 +499,20 @@ async function bewerkRekening(bestaand) {
             kleur: laag.querySelector("[data-kleur][aria-pressed=true]")?.dataset.kleur || r.kleur,
             standaard: laag.querySelector("#rstandaard").checked,
             telMee: laag.querySelector("#rtelmee").checked,
+            _bank: [...laag.querySelectorAll("[data-bankkies][aria-pressed=true]")].map(k => k.dataset.bankkies),
           };
         },
       },
     ],
     opOpenen: (laag, sluit) => {
+      laag.querySelector("#rbank")?.addEventListener("click", e => {
+        const knop = e.target.closest("[data-bankkies]");
+        if (!knop) return;
+        const aan = knop.getAttribute("aria-pressed") !== "true";
+        knop.setAttribute("aria-pressed", String(aan));
+        knop.querySelector("[data-vink]").textContent = aan ? "✓" : "";
+      });
+
       laag.querySelector("#rkleuren")?.addEventListener("click", e => {
         const knop = e.target.closest("[data-kleur]");
         if (!knop) return;
@@ -256,6 +537,21 @@ async function bewerkRekening(bestaand) {
   });
 
   if (!uitkomst) return;
-  await bewaarRekening(uitkomst);
+  const { _bank: bankKeuze = [], ...rekening } = uitkomst;
+
+  /* Een gekoppelde bankrekening zonder IBAN hier: neem die van de bank
+     over, dan herkent de app overboekingen naar deze rekening ook. */
+  const eersteBank = Bank.bank.rekeningen.find(b => bankKeuze.includes(b.id));
+  if (!rekening.iban && eersteBank?.iban) rekening.iban = eersteBank.iban;
+
+  await bewaarRekening(rekening);
+  for (const b of Bank.bank.rekeningen) {
+    if (bankKeuze.includes(b.id)) {
+      if (b.appRekening !== rekening.id) await Bank.koppelAanRekening(b.id, rekening.id);
+    } else if (b.appRekening === rekening.id) {
+      await Bank.koppelAanRekening(b.id, "");
+    }
+  }
   melding(nieuw ? "Rekening toegevoegd." : "Opgeslagen.", "goed");
+  meld();
 }

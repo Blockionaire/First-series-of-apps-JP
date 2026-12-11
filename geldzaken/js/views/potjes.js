@@ -15,7 +15,7 @@ import { esc, geld, maandLabel, maandNu, datumNL, melding, bevestig, dialoog,
 import { state, legPotje, legSubpotje, bewaarPotje, wisPotje, zetInstelling, meld } from "../store.js";
 import { potjesMetSaldo, potSaldo, POTSOORTEN, potSoort,
          subpotjesVan, heeftSubpotjes, subpotjesTotaal,
-         potGeschiedenis, potMaandDetail } from "../bereken.js";
+         potGeschiedenis, potMaandDetail, rekeningSaldo } from "../bereken.js";
 import { transactieLijst, leeg, potKaart } from "./onderdelen.js";
 import { POTJE_SUGGESTIES, ICONEN, KLEUREN } from "../data/standaard.js";
 import { ga, terug, eisBewerkrecht } from "../app.js";
@@ -56,6 +56,8 @@ export function html(params) {
       <div class="hero__bij">${perMaand > 0 ? `Er gaat ${geld(perMaand)} per maand in.` : "Je vult ze met de hand."}</div>
     </div>
 
+    ${spaarCheck(potjes)}
+
     <div class="schakelrij" style="margin-bottom:10px">
       <span class="schakelrij__tekst">
         <span class="schakelrij__titel">Automatisch vullen</span>
@@ -82,6 +84,40 @@ export function html(params) {
       </span>
       <span class="dof">›</span>
     </a>`;
+}
+
+/* ---------------------------------------------------------------
+   Staat het geld van je spaarpotjes er ook echt?
+   ---------------------------------------------------------------
+   Een spaarpotje is een afspraak met jezelf; je spaarrekening is waar
+   het geld werkelijk staat. Tellen je potjes op tot meer dan er staat,
+   dan is er iets beloofd dat nog niet is overgemaakt. Staat er juist
+   meer, dan is dat geld van niemand — geef het een potje, dan weet je
+   waar je voor spaart.
+   --------------------------------------------------------------- */
+function spaarCheck(potjes) {
+  const spaarRekeningen = state.rekeningen.filter(r =>
+    (r.soort === "spaar" || r.soort === "beleggen") && r.telMee !== false);
+  const spaarPotjes = potjes.filter(p => potSoort(p) === "sparen");
+  if (!spaarRekeningen.length || !spaarPotjes.length) return "";
+
+  const opRekening = spaarRekeningen.reduce((s, r) => s + rekeningSaldo(state, r.id), 0);
+  const inPotjes = spaarPotjes.reduce((s, p) => s + p.saldo, 0);
+  const verschil = Math.round((opRekening - inPotjes) * 100) / 100;
+  const klopt = Math.abs(verschil) < 1;
+
+  return `
+    <div class="kaart spaarcheck" style="margin-bottom:12px">
+      <div class="spaarcheck__rij"><span>Op je ${spaarRekeningen.length === 1 ? "spaarrekening" : "spaarrekeningen"}</span><strong>${geld(opRekening)}</strong></div>
+      <div class="spaarcheck__rij"><span>In je spaarpotjes</span><strong>${geld(inPotjes)}</strong></div>
+      <div class="spaarcheck__rij spaarcheck__uitkomst ${klopt ? "is-goed" : "is-let-op"}">
+        <span>${klopt ? "Klopt ✓" : verschil > 0 ? "Nog in geen potje" : "Nog niet overgemaakt"}</span>
+        <strong>${klopt ? "" : geld(Math.abs(verschil))}</strong>
+      </div>
+      ${klopt ? "" : `<p class="veld__hint" style="margin:6px 0 0">${verschil > 0
+        ? "Dit staat op je spaarrekening maar is nog van niemand. Zet het bij een potje als beginbedrag, dan weet je waar je voor spaart."
+        : "Je potjes rekenen op meer dan er staat. Maak het verschil over naar je spaarrekening, of verlaag het beginbedrag of het maandbedrag van een potje."}</p>`}
+    </div>`;
 }
 
 function startHulp() {

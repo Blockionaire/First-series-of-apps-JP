@@ -1197,8 +1197,8 @@ async function maakRekeningVoorBank(bankRekeningId) {
   if (!bron?.iban) return;
 
   const rekening = legeRekening({
-    naam: bron.naam || Bank.bank.bankNaam || "Betaalrekening",
-    soort: "betaal",
+    naam: bron.naam || Bank.bank.bankNaam || (bron.soort === "spaar" ? "Spaarrekening" : "Betaalrekening"),
+    soort: bron.soort || "betaal",
     iban: bron.iban,
     standaard: state.rekeningen.length === 0,
   });
