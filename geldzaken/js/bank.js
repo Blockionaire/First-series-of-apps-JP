@@ -43,6 +43,13 @@ export const bank = {
      praktijk: je bank stuurde je browser terug in plaats van de app op
      je beginscherm. Over te dragen met een code. */
   overdracht: "",
+  /* Kwam die over te nemen code binnen zonder dat dít apparaat het
+     koppelen begon? Dan zeggen we er een waarschuwing bij. */
+  overdrachtVreemd: false,
+  /* Het kenmerk van een koppeling die hier is begonnen, en tot wanneer
+     we op de terugkomst wachten. Een terugkomst met een ander kenmerk
+     — of zonder — wordt niet vanzelf in gebruik genomen. */
+  wachtOp: null,        // { n, tot }
   /* Wat de app zelf ophaalde en jij nog niet hebt nagekeken. Dit gaat
      niet de opslag in: raak je het kwijt, dan haalt de volgende ronde
      dezelfde boekingen gewoon opnieuw op — het venster begint een week
@@ -92,7 +99,7 @@ export const bank = {
    mist hij reparaties die hier allang zijn gedaan en zoek je een fout op
    de verkeerde plek. Ophogen zodra de app iets nodig heeft dat alleen in
    een nieuwere dienst zit. */
-export const DIENST_NODIG = 33;
+export const DIENST_NODIG = 34;
 
 const versieNummer = v => {
   const m = /^v(\d+)$/.exec(String(v || "").trim());
@@ -114,6 +121,57 @@ export const opBeginscherm = () =>
   (window.matchMedia?.("(display-mode: standalone)")?.matches ?? false) || navigator.standalone === true;
 
 export const ingesteld = () => !!(bank.adres && bank.woord);
+
+function gelijkeTekst(a, b) {
+  a = String(a); b = String(b);
+  let verschil = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) verschil |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return verschil === 0;
+}
+
+/* ---------------------------------------------------------------
+   Het afgesproken woord
+   ---------------------------------------------------------------
+   Het enige dat tussen een vreemde en je bankgegevens staat. De dienst
+   draait op een openbaar adres en dat adres is niet geheim: het volgt
+   een vast patroon. Wie het woord raadt, leest je rekeningen mee. Een
+   woord dat je kunt onthouden is daarom te kort; het hoeft ook niet
+   onthouden te worden, het staat al hier en in je dienst.
+   --------------------------------------------------------------- */
+export const WOORD_MINIMAAL = 24;
+
+export function woordZwak(woord = bank.woord) {
+  const w = String(woord || "").trim();
+  if (!w) return false;
+  if (w.length < WOORD_MINIMAAL) return true;
+  /* Lang, maar steeds hetzelfde teken of een simpel rijtje. */
+  return new Set(w).size < 10;
+}
+
+export function maakWoord() {
+  const tekens = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const uit = [];
+  /* Alleen bytes die eerlijk over de tekens verdelen, zonder voorkeur. */
+  const grens = 256 - (256 % tekens.length);
+  while (uit.length < 32) {
+    for (const b of crypto.getRandomValues(new Uint8Array(48))) {
+      if (b < grens && uit.length < 32) uit.push(tekens[b % tekens.length]);
+    }
+  }
+  return uit.join("");
+}
+
+/* Een binnengekomen code hier in gebruik nemen, op jouw uitdrukkelijke
+   verzoek. */
+export async function gebruikHier() {
+  const code = bank.overdracht;
+  if (!code) return false;
+  await neemOver(code);
+  bank.overdracht = "";
+  bank.overdrachtVreemd = false;
+  await bewaar();
+  return true;
+}
 
 /* ---------------------------------------------------------------
    Zelf ophalen
@@ -275,9 +333,19 @@ export async function zetInstellingen({ adres, woord, aiAan, overdracht, ritme }
 
 /* Alles weg: de koppeling, het woord, het adres. */
 export async function vergeetAlles() {
+  /* Eerst de toestemming bij de bank intrekken, zolang we het adres en
+     het woord nog hebben. Anders bleef de sessie daar tot een half jaar
+     geldig, ook al weet dit apparaat hem niet meer. Lukt het niet, dan
+     vergeten we toch — het blijft ook zonder sleutel van de dienst
+     onbruikbaar. */
+  if (bank.sessie && ingesteld()) {
+    try { await roep("/loskoppelen", { methode: "POST", lijf: { sessie: bank.sessie } }); }
+    catch { /* niet erg */ }
+  }
   Object.assign(bank, {
-    adres: "", woord: "", sessie: "", overdracht: "", bankNaam: "", rekening: "",
-    rekeningNaam: "", iban: "", appRekening: "", geldigTot: "", laatst: 0,
+    adres: "", woord: "", sessie: "", overdracht: "", overdrachtVreemd: false, wachtOp: null,
+    bankNaam: "", rekening: "", rekeningNaam: "", iban: "", appRekening: "", rekeningen: [],
+    wachtend: [], geldigTot: "", laatst: 0, laatstVerwerkt: 0, laatstGeprobeerd: 0,
     aiAan: false, fout: null, proef: null,
   });
   try { await dbWis(LOKAAL, SLEUTEL); } catch { /* niets aan te doen */ }
@@ -409,14 +477,26 @@ export async function welkeBanken(land = "NL") {
    het sessienummer in het anker. Dat anker sturen browsers nooit naar
    een server, dus het nummer komt alleen hier terecht.
    --------------------------------------------------------------- */
+/* Een willekeurig kenmerk, lang genoeg om niet te raden. */
+function nieuwKenmerk() {
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/* Hoe lang we op de terugkomst van een hier begonnen koppeling wachten. */
+const WACHT_OP_BANK = 30 * 60_000;
+
 export async function koppelStarten(bankNaam, land = "NL") {
   const terug = location.origin + location.pathname;
-  const uit = await roep("/koppel", { methode: "POST", lijf: { bank: bankNaam, land, terug } });
+  const nonce = nieuwKenmerk();
+  const uit = await roep("/koppel", { methode: "POST", lijf: { bank: bankNaam, land, terug, nonce } });
   if (!uit.url) throw new Error("De dienst gaf geen inlogadres terug.");
 
   /* De naam alvast onthouden; na de terugkomst weten we anders niet
-     meer bij welke bank je was. */
+     meer bij welke bank je was. En het kenmerk: daaraan herkennen we
+     straks dat de terugkomst bij deze koppeling hoort. */
   bank.bankNaam = bankNaam;
+  bank.wachtOp = { n: nonce, tot: Date.now() + WACHT_OP_BANK };
   await bewaar();
 
   location.href = uit.url;
@@ -433,39 +513,46 @@ export async function verwerkTerugkomst() {
      wisselen hem in. Dat gebeurt hier en niet bij de dienst, omdat het
      maar één keer mag en een adres meer dan eens kan worden opgehaald. */
   if (anker.startsWith("#bankcode=")) {
-    const code = decodeURIComponent(anker.slice(10));
+    const delen = new URLSearchParams(anker.slice(1));
+    const code = delen.get("bankcode") || "";
+    const kenmerk = delen.get("n") || "";
     history.replaceState(null, "", location.pathname + location.search + "#/instellingen");
     await laad();
 
-    if (!ingesteld()) {
+    if (!/^[\w-]{1,512}$/.test(code)) {
+      bank.fout = "De terugkomst van je bank was onleesbaar. Begin opnieuw.";
+      return "mislukt";
+    }
+
+    /* Hoort deze terugkomst bij een koppeling die hier begon? Alleen
+       dan nemen we hem vanzelf in gebruik.
+
+       Zonder deze controle kon iedereen je een link sturen naar de app
+       met een code van zijn éígen bank erin. Opende je die, dan stond
+       zijn rekening ineens in jouw app — en de jouwe was weg. Je zou er
+       zijn boekingen in kunnen overnemen zonder het te merken. */
+    const wacht = bank.wachtOp;
+    const eigen = !!(wacht && kenmerk && gelijkeTekst(wacht.n, kenmerk) && Date.now() < wacht.tot);
+    bank.wachtOp = null;
+
+    if (!ingesteld() || !eigen) {
       /* Geland waar het adres en het woord niet staan — meestal Safari,
-         terwijl de app op je beginscherm ze wel heeft. Inwisselen kan
-         hier dus niet; overdragen wel. Haast is geboden: zo'n code van
-         je bank is maar kort geldig. */
+         terwijl de app op je beginscherm ze wel heeft — of hier zonder
+         dat het hier begon. Niets vanzelf: je ziet de code, en kiest zelf
+         waar hij heen gaat. Haast is geboden: zo'n code van je bank is
+         maar kort geldig. */
       bank.overdracht = "c:" + code;
+      bank.overdrachtVreemd = ingesteld();
       bank.fout = null;
-      spoorBij("code binnengekomen zonder adres en woord — over te dragen");
+      spoorBij(ingesteld()
+        ? "code binnengekomen voor een koppeling die hier niet begon — niet vanzelf gebruikt"
+        : "code binnengekomen zonder adres en woord — over te dragen");
       await bewaar();
       return "overdracht";
     }
 
     try {
       await wisselCodeIn(code);
-
-      /* Gelukt — maar wáár? Koppel je vanuit de app op je beginscherm,
-         dan stuurt je bank je browser terug, en die browser heeft jouw
-         adres en woord ook. Hij wisselt de code dus keurig in en koppelt
-         zichzélf, terwijl je het op je beginscherm wilde. Daar merkte je
-         niets van: het overdrachtskaartje verscheen alleen als het
-         inwisselen hier juist níét kon.
-
-         Dus bieden we het aan zodra dit niet de app op je beginscherm
-         is. Gebruik je alleen de browser, dan gooi je het weg. */
-      if (!opBeginscherm()) {
-        bank.overdracht = "s:" + bank.sessie;
-        await bewaar();
-        spoorBij("gekoppeld in de browser — ook over te dragen");
-      }
       return "gekoppeld";
     } catch (e) {
       bank.fout = e.message;
@@ -508,19 +595,20 @@ export async function verwerkTerugkomst() {
      Weggooien zou zonde zijn: het inloggen met je kaartlezer is gelukt
      en deze sessie is geldig. Dus bewaren we hem als iets om over te
      dragen, en laat het scherm zien hoe. */
-  if (!ingesteld()) {
-    bank.overdracht = waarde;
-    bank.fout = null;
-    spoorBij("sessie binnengekomen zonder adres en woord — over te dragen");
-    /* Wel bewaren: herlaad je deze pagina, dan zou de code anders weg
-       zijn en kun je alleen nog opnieuw beginnen. Hier is hij ook niets
-       waard — zonder het adres en het woord kun je er niets mee. */
-    await bewaar();
-    return "overdracht";
+  /* Een kant-en-klare sessie in het anker kwam alleen van een oude
+     dienst. Die nemen we nooit meer vanzelf over: zo'n link kan net zo
+     goed van iemand anders komen, met zijn eigen bank erin. Je ziet hem
+     als code, en kiest zelf. */
+  if (!/^[\w-]{1,200}$/.test(waarde)) {
+    bank.fout = "De terugkomst van je bank was onleesbaar. Begin opnieuw.";
+    return "mislukt";
   }
-
-  await zetSessie(waarde);
-  return "gekoppeld";
+  bank.overdracht = "s:" + waarde;
+  bank.overdrachtVreemd = ingesteld();
+  bank.fout = null;
+  spoorBij("sessie in het anker — niet vanzelf gebruikt");
+  await bewaar();
+  return "overdracht";
 }
 
 /* Een sessie in gebruik nemen: bewaren, en meteen kijken welke
@@ -530,6 +618,7 @@ export async function verwerkTerugkomst() {
 async function zetSessie(sessie) {
   bank.sessie = sessie;
   bank.overdracht = "";
+  bank.overdrachtVreemd = false;
   bank.fout = null;
   await bewaar();
 

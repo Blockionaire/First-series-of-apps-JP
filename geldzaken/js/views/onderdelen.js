@@ -6,7 +6,7 @@
    boeking er overal hetzelfde uitziet.
    ===================================================================== */
 
-import { esc, geld, datumNL, maandLabel, maandNu, maandPlus, maandVan,
+import { esc, kleur as kleurVeilig, geld, datumNL, maandLabel, maandNu, maandPlus, maandVan,
          kleurVoor, initialen, voortgang } from "../util.js";
 import { state, categorie } from "../store.js";
 
@@ -45,13 +45,13 @@ export function transactieRij(t, { toonDatum = false } = {}) {
 
   return `
     <button class="rij" data-transactie="${esc(t.id)}">
-      <span class="rij__icoon" style="background:${cat ? `color-mix(in srgb, ${cat.kleur} 18%, var(--vlak-diep))` : "var(--vlak-diep)"}">${esc(icoon)}</span>
+      <span class="rij__icoon" style="background:${cat ? `color-mix(in srgb, ${kleurVeilig(cat.kleur)} 18%, var(--vlak-diep))` : "var(--vlak-diep)"}">${esc(icoon)}</span>
       <span class="rij__midden">
         <span class="rij__titel">${esc(t.omschrijving || cat?.naam || soort.label)}</span>
         <span class="rij__sub">${esc(bij)}</span>
       </span>
       <span class="rij__rechts">
-        <span class="rij__bedrag" style="color:${kleur}">${t.soort === "inkomst" ? "+" : t.soort === "uitgave" ? "−" : ""}${geld(t.bedrag)}</span>
+        <span class="rij__bedrag" style="color:${kleurVeilig(kleur)}">${t.soort === "inkomst" ? "+" : t.soort === "uitgave" ? "−" : ""}${geld(t.bedrag)}</span>
         ${t.terugkerendId ? `<span class="rij__bij">vast</span>` : ""}
       </span>
     </button>`;

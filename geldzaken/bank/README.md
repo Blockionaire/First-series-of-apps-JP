@@ -83,9 +83,15 @@ Een lang, willekeurig woord dat alleen jij kent:
 openssl rand -base64 32
 ```
 
-Geen zin in een opdrachtregel? Elk willekeurig wachtwoord van twintig tekens of meer
-voldoet, als je het maar nergens anders gebruikt. Dit is wat de dienst en de app aan
-elkaar herkent.
+Geen zin in een opdrachtregel? In de app staat onder ⚙️ → Je bank een knop **Maak een
+sterk woord**. Neem in elk geval minstens 24 willekeurige tekens, en gebruik het nergens
+anders. Dit is wat de dienst en de app aan elkaar herkent.
+
+Waarom zo lang: dit woord is het enige dat een vreemde tegenhoudt. Het adres van je dienst
+is niet geheim (het volgt een vast patroon), en de dienst onthoudt niets, dus hij kan ook
+niet tellen hoe vaak iemand het al probeerde. Een woord van 24 willekeurige tekens is met
+geen enkele hoeveelheid pogingen te raden; een woord dat je kunt onthouden wel. Onthouden
+hoeft ook niet: het staat in de app en in je dienst.
 
 ---
 
@@ -208,6 +214,23 @@ Staat het uit, dan zegt de vraagbalk bij een onbekende vraag gewoon dat hij het 
 weet. Er wordt dan niets verstuurd.
 
 Kosten zijn een paar cent per vraag, rechtstreeks bij Anthropic op jouw account.
+
+---
+
+## Hoe het is afgeschermd
+
+| Wie of wat | Kan bij je bankgegevens? |
+|---|---|
+| **Jouw app** | Ja: met het adres, het woord en de sessie, die alleen op jouw apparaat staan (nooit in de cloud). |
+| **Iemand met alleen het adres van je dienst** | Nee: zonder het woord krijgt elk pad een weigering. |
+| **Iemand met je sessie van de bank** | Nee: die werkt alleen samen met de privésleutel, en die staat alleen als secret in je dienst. |
+| **Iemand met de privésleutel** | Alleen voor rekeningen die jij zelf hebt gekoppeld, en alleen met een geldige sessie. |
+| **Een link naar de app met een code van iemand anders** | Wordt niet vanzelf gebruikt: de app herkent alleen een terugkomst die op dit apparaat begon (sinds dienst v34). |
+| **Een omschrijving bij een boeking** | Wordt altijd als tekst getoond, nooit uitgevoerd. De app laat bovendien alleen zijn eigen scripts toe. |
+| **Betalen** | Kan niet: er zit geen enkel pad in dat een betaling doet. |
+
+Wil je er helemaal vanaf: ⚙️ → Je bank → **Adres en woord van dit apparaat verwijderen** trekt eerst de toestemming bij je
+bank in en wist daarna alles op dit apparaat.
 
 ---
 

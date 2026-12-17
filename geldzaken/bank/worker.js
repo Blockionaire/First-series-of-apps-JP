@@ -46,7 +46,7 @@ const UUR = 3600;
    die je krijgt als je het adres gewoon in je browser opent.
 
    Ophogen bij elke wijziging die je moet neerzetten. */
-const VERSIE = "v33";
+const VERSIE = "v34";
 
 /* Hoe lang de toestemming bij de bank geldig is. Zes maanden is wat de
    meeste banken maximaal toestaan; is jouw bank strenger, dan nemen we
@@ -390,8 +390,15 @@ async function banken(url, omgeving) {
    Koppelen: heen
    --------------------------------------------------------------- */
 async function koppelStarten(verzoek, url, omgeving) {
-  const { bank, land = "NL", terug } = await lijf(verzoek);
-  if (!bank) throw mis("Geen bank gekozen.");
+  const { bank, land = "NL", terug, nonce } = await lijf(verzoek);
+  if (!bank || typeof bank !== "string" || bank.length > 120) throw mis("Geen bank gekozen.");
+  if (!/^[A-Z]{2}$/.test(String(land))) throw mis("Geen geldig land.");
+
+  /* Een willekeurig kenmerk dat de app bij het begin bewaart. Het gaat
+     ondertekend mee naar de bank en komt mee terug, zodat de app kan
+     zien dat deze terugkomst bij háár koppeling hoort — en niet bij een
+     link die iemand anders je stuurde. */
+  const kenmerk = typeof nonce === "string" && /^[\w-]{16,64}$/.test(nonce) ? nonce : "";
 
   /* Waar we je daarna heen sturen moet in de lijst staan. Zonder die
      controle kan iemand deze dienst gebruiken om bezoekers naar een
@@ -414,7 +421,7 @@ async function koppelStarten(verzoek, url, omgeving) {
       access: { valid_until: geldigTot },
       aspsp: { name: bank, country: land },
       redirect_url: new URL("/klaar", url.origin).toString(),
-      state: await maakState(terugUrl, omgeving),
+      state: await maakState(terugUrl, kenmerk, omgeving),
       psu_type: "personal",
       language: "nl",
     }),
@@ -438,15 +445,15 @@ function veiligTerug(terug, omgeving) {
 /* De `state` gaat mee naar de bank en komt ongezien weer terug. Wij
    ondertekenen hem, zodat een terugkomst die wij niet zijn begonnen
    er meteen uit valt. Tien minuten is ruim genoeg om in te loggen. */
-async function maakState(terug, omgeving) {
-  const lading = b64urlTekst(JSON.stringify({ t: terug, v: Date.now() + 10 * 60 * 1000 }));
+async function maakState(terug, kenmerk, omgeving) {
+  const lading = b64urlTekst(JSON.stringify({ t: terug, n: kenmerk, v: Date.now() + 10 * 60 * 1000 }));
   return `${lading}.${await zegel(lading, omgeving)}`;
 }
 
 async function leesState(state, omgeving) {
   const [lading, meegegeven] = String(state || "").split(".");
   if (!lading || !meegegeven) throw mis("Onvolledige terugkomst.", 400);
-  if (await zegel(lading, omgeving) !== meegegeven) throw mis("Deze terugkomst klopt niet.", 403);
+  if (!gelijk(await zegel(lading, omgeving), meegegeven)) throw mis("Deze terugkomst klopt niet.", 403);
 
   let uit;
   try { uit = JSON.parse(new TextDecoder().decode(
@@ -455,6 +462,16 @@ async function leesState(state, omgeving) {
 
   if (!uit?.v || Date.now() > uit.v) throw mis("Het inloggen duurde te lang. Probeer het opnieuw.", 403);
   return uit;
+}
+
+/* Twee teksten vergelijken zonder te verraden hoever ze overeenkomen. */
+function gelijk(a, b) {
+  a = String(a); b = String(b);
+  let verschil = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    verschil |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  }
+  return verschil === 0;
 }
 
 async function zegel(tekst, omgeving) {
@@ -499,7 +516,8 @@ async function terugVanBank(url, omgeving) {
      Een adres ophalen hoort niets te veranderen. Dus geven we de code
      door aan de app, en die wisselt hem één keer in, op een moment dat
      zij bepaalt. Deze pagina twee keer ophalen kan nu geen kwaad. */
-  return Response.redirect(`${terug}#bankcode=${encodeURIComponent(code)}`, 302);
+  const kenmerk = /^[\w-]{16,64}$/.test(gelezen.n || "") ? `&n=${gelezen.n}` : "";
+  return Response.redirect(`${terug}#bankcode=${encodeURIComponent(code)}${kenmerk}`, 302);
 }
 
 /* Een reden die in een anker past en er niets anders in smokkelt. */
@@ -508,7 +526,7 @@ const kort = tekst => encodeURIComponent(String(tekst).slice(0, 180));
 /* De code inwisselen voor een sessie. Eén keer, op verzoek van de app. */
 async function maakSessie(verzoek, omgeving) {
   const { code } = await lijf(verzoek);
-  if (!code || typeof code !== "string") throw mis("Geen code meegekregen.");
+  if (!code || typeof code !== "string" || code.length > 512) throw mis("Geen code meegekregen.");
 
   const sessie = await bij(omgeving, "/sessions", {
     method: "POST",

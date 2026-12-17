@@ -20,12 +20,15 @@ let goed = 0, mis = 0;
 const check = (n, ok, e = "") => ok ? (goed++, console.log(`  ok   ${n}`)) : (mis++, console.log(`  MIS  ${n} — ${e}`));
 
 const browser = await chromium.launch({ executablePath: "/opt/pw-browsers/chromium" });
-const p = await (await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true })).newPage();
+const p = await (await browser.newContext({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, bypassCSP: true })).newPage();
 p.on("pageerror", f => console.log("PAGINAFOUT:", String(f)));
 await p.goto("http://127.0.0.1:8123/index.html#/start", { waitUntil: "networkidle" });
 await p.waitForTimeout(800);
 
-/* Rechtstreeks met de winkel praten; het gaat hier om de logica. */
+/* Rechtstreeks met de winkel praten; het gaat hier om de logica.
+   Dat gaat via `new Function` in de pagina, en dat staat de CSP van de
+   app terecht niet toe — vandaar bypassCSP hierboven, alleen voor deze
+   test. */
 const winkel = async (fn, ...args) => p.evaluate(async ({ fn, args }) => {
   const s = await import("./js/store.js");
   return new Function("s", "args", `return (${fn})(s, ...args)`)(s, args);
