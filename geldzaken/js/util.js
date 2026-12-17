@@ -25,6 +25,14 @@ export function esc(waarde) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/* Een kleur die in een style- of SVG-attribuut belandt. Kleuren komen
+   uit je eigen gegevens — en die kunnen ook uit een back-up van iemand
+   anders komen, of later van een ander lid van je huishouden. Alleen
+   wat er echt als kleur uitziet gaat erdoor; de rest wordt grijs. */
+const KLEURVORM = /^(#[0-9a-f]{3,8}|var\(--[a-z0-9-]+\)|[a-z]{3,20}|(rgb|hsl)a?\([0-9.,%\s]+\))$/i;
+export const kleur = (k, anders = "var(--tekst-dof)") =>
+  typeof k === "string" && KLEURVORM.test(k.trim()) ? k.trim() : anders;
+
 /* ---------------------------------------------------------------
    Bedragen
    --------------------------------------------------------------- */
@@ -364,7 +372,7 @@ export function balken(items, { toonWaarde = v => geld(v), max = null } = {}) {
     <li class="balk">
       <span class="balk__label">${i.icoon ? `<span class="balk__icoon">${esc(i.icoon)}</span>` : ""}${esc(i.label)}</span>
       <span class="balk__spoor">
-        <span class="balk__vulling" style="width:${Math.min(100, (Math.abs(i.waarde) / top) * 100)}%;${i.kleur ? `background:${i.kleur}` : ""}"></span>
+        <span class="balk__vulling" style="width:${Math.min(100, (Math.abs(i.waarde) / top) * 100)}%;${i.kleur ? `background:${kleur(i.kleur)}` : ""}"></span>
       </span>
       <span class="balk__waarde">${esc(toonWaarde(i.waarde))}</span>
     </li>`).join("")}</ul>`;
@@ -407,7 +415,7 @@ export function ring(items, { grootte = 150, dikte = 20, midden = "", gekozen = 
       const cirkel = `<circle class="ring__schijf ${isGekozen ? "is-gekozen" : ""}"
         ${i.id != null ? `data-schijf="${esc(i.id)}"` : ""}
         cx="${mid}" cy="${mid}" r="${straal}"
-        fill="none" stroke="${i.kleur || "var(--accent)"}" stroke-width="${isGekozen ? dikte + 4 : dikte}"
+        fill="none" stroke="${kleur(i.kleur, "var(--accent)")}" stroke-width="${isGekozen ? dikte + 4 : dikte}"
         stroke-dasharray="${lengte.toFixed(2)} ${(omtrek - lengte).toFixed(2)}"
         stroke-dashoffset="${(-verschoven).toFixed(2)}"
         transform="translate(${dx.toFixed(2)} ${dy.toFixed(2)}) rotate(-90 ${mid} ${mid})"
@@ -441,7 +449,8 @@ export function maandStaven(maanden, { hoogte = 120, opActief = null } = {}) {
 }
 
 /* Lijngrafiek voor het vermogensverloop. */
-export function lijn(punten, { breedte = 320, hoogte = 96, kleur = "var(--accent)", vul = true } = {}) {
+export function lijn(punten, { breedte = 320, hoogte = 96, kleur: tint = "var(--accent)", vul = true } = {}) {
+  const kleurLijn = kleur(tint, "var(--accent)");
   if (punten.length < 2) return `<div class="grafiek-leeg">Nog te weinig maanden voor een lijn.</div>`;
 
   const waarden = punten.map(p => p.waarde);
@@ -455,24 +464,24 @@ export function lijn(punten, { breedte = 320, hoogte = 96, kleur = "var(--accent
   const pad = punten.map((p, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(p.waarde).toFixed(1)}`).join(" ");
   const vulling = vul
     ? `<path d="${pad} L${x(punten.length - 1).toFixed(1)},${hoogte} L${x(0).toFixed(1)},${hoogte} Z"
-         fill="${kleur}" opacity=".13"/>`
+         fill="${kleurLijn}" opacity=".13"/>`
     : "";
   const laatste = punten[punten.length - 1];
 
   return `<svg class="lijngrafiek" viewBox="0 0 ${breedte} ${hoogte}" preserveAspectRatio="none"
             role="img" aria-label="Verloop">
       ${vulling}
-      <path d="${pad}" fill="none" stroke="${kleur}" stroke-width="2.2"
+      <path d="${pad}" fill="none" stroke="${kleurLijn}" stroke-width="2.2"
             stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="${x(punten.length - 1).toFixed(1)}" cy="${y(laatste.waarde).toFixed(1)}" r="3.2" fill="${kleur}"/>
+      <circle cx="${x(punten.length - 1).toFixed(1)}" cy="${y(laatste.waarde).toFixed(1)}" r="3.2" fill="${kleurLijn}"/>
     </svg>`;
 }
 
 /* Voortgangsbalk met een kleur die meebeweegt met hoe vol hij staat. */
-export function voortgang(deel, geheel, { kleur = null, waarschuwVanaf = 0.9 } = {}) {
+export function voortgang(deel, geheel, { kleur: eigen = null, waarschuwVanaf = 0.9 } = {}) {
   const verhouding = geheel > 0 ? deel / geheel : 0;
   const breedte = Math.min(100, Math.max(0, verhouding * 100));
-  const tint = kleur || (verhouding > 1 ? "var(--uitgave)" : verhouding >= waarschuwVanaf ? "var(--let-op)" : "var(--accent)");
+  const tint = eigen ? kleur(eigen, "var(--accent)") : (verhouding > 1 ? "var(--uitgave)" : verhouding >= waarschuwVanaf ? "var(--let-op)" : "var(--accent)");
   return `<span class="voortgang" role="img" aria-label="${procent(deel, geheel)} gebruikt">
       <span class="voortgang__vulling" style="width:${breedte}%;background:${tint}"></span>
     </span>`;

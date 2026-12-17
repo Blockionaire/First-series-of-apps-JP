@@ -3,6 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+
+<!-- Wat deze pagina mag laden en uitvoeren. Alleen scripts van de app
+     zelf (en de Firebase-SDK, als je die aanzet). Komt er via een
+     omschrijving, een back-up of een gedeeld huishouden ooit toch iets
+     binnen dat op code lijkt, dan weigert de browser het uit te voeren.
+     Dat beschermt vooral wat er op dit apparaat staat: het woord van je
+     bankdienst en je sessie bij de bank.
+
+     connect-src staat open voor https, omdat je bankdienst op een adres
+     draait dat jij kiest. Afbeeldingen alleen van hier: dan kan ook een
+     plaatje niets naar buiten smokkelen. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; connect-src 'self' https: wss://*.firebaseio.com; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; frame-src https://*.firebaseapp.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <title>Geldzaken</title>
 <meta name="description" content="Inkomsten, vaste lasten, potjes en sparen — je hele maand op één plek.">
 <meta name="theme-color" content="#090c11">

@@ -16,7 +16,7 @@
      een schrijfactie in de cache hangen.
    ===================================================================== */
 
-const CACHE = "geldzaken-v40";
+const CACHE = "geldzaken-v41";
 
 const SCHIL = [
   "./",

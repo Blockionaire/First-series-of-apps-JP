@@ -245,25 +245,30 @@ function bankBlok() {
               sessie is op de verkeerde plek geland: in je browser, niet
               in de app op je beginscherm. Die twee delen hun opslag niet.
               Weggooien zou zonde zijn — met deze code zet je hem over. */ ""}
-        <div class="signaal signaal--goed" style="margin:0 0 12px">
-          <span class="signaal__icoon">🔑</span>
-          <span>
-            <span class="signaal__titel">${Bank.gekoppeld()
-              ? "Gekoppeld — gebruik je de app ook vanaf je beginscherm?"
-              : "Het koppelen is gelukt — maar hier in je browser"}</span>
-            <span class="signaal__tekst">${Bank.gekoppeld()
-              ? `Je bent hier klaar. Maar je bank stuurde je browser terug, en die deelt zijn gegevens
-                 niet met de app op je beginscherm — daar is dus nog niets gekoppeld. Neem deze code
-                 daar over: ⚙️ → Je bank → "Ik heb een code". Gebruik je alleen deze browser, dan kun
-                 je hem weggooien.`
-              : `Je bank stuurde je browser terug in plaats van de app op je beginscherm, en die twee
-                 delen hun gegevens niet. Neem deze code over in de app op je beginscherm: open daar
-                 ⚙️ → Je bank en tik op "Ik heb een code".`}</span>
-          </span>
-        </div>
+        ${b.overdrachtVreemd ? `
+          <div class="signaal signaal--let-op" style="margin:0 0 12px">
+            <span class="signaal__icoon">⚠️</span>
+            <span>
+              <span class="signaal__titel">Er kwam een bankkoppeling binnen die hier niet begon</span>
+              <span class="signaal__tekst">Begon je het koppelen net zelf in de app op je beginscherm? Neem
+                deze code dáár over: ⚙️ → Je bank → "Ik heb een code". Begon je het echt hier, tik dan
+                op "Hier gebruiken". Opende je een link die je van iemand kreeg: gooi hem weg. Zo kan
+                iemand anders zijn eigen bankrekening in jouw app zetten.</span>
+            </span>
+          </div>` : `
+          <div class="signaal signaal--goed" style="margin:0 0 12px">
+            <span class="signaal__icoon">🔑</span>
+            <span>
+              <span class="signaal__titel">Het koppelen is gelukt — maar hier in je browser</span>
+              <span class="signaal__tekst">Je bank stuurde je browser terug in plaats van de app op je
+                beginscherm, en die twee delen hun gegevens niet. Neem deze code over in de app op je
+                beginscherm: open daar ⚙️ → Je bank en tik op "Ik heb een code".</span>
+            </span>
+          </div>`}
         <pre class="overdrachtcode" data-overdracht>${esc(b.overdracht)}</pre>
         <div class="knoprij knoprij--gelijk">
           <button class="knop" data-code-kopieer>Code kopiëren</button>
+          ${Bank.ingesteld() ? `<button class="knop" data-code-hier>Hier gebruiken</button>` : ""}
           <button class="knop knop--rand" data-code-vergeet>Weggooien</button>
         </div>
         <div class="veld__hint" style="margin:9px 0 14px">
@@ -296,6 +301,19 @@ function bankBlok() {
           Dit woord staat alleen in deze browser en in je eigen dienst. Het gaat niet mee
           naar de cloud en staat nergens in de app zelf.
         </div>
+        <div class="signaal signaal--fout" data-woord-zwak style="margin-top:9px"
+             ${Bank.woordZwak(b.woord) ? "" : "hidden"}>
+          <span class="signaal__icoon">🔓</span>
+          <span>
+            <span class="signaal__titel">Dit woord is te makkelijk te raden</span>
+            <span class="signaal__tekst">Het is het enige dat een vreemde tegenhoudt om je rekeningen mee
+              te lezen, en het adres van je dienst is niet geheim. Neem er een van minstens
+              ${Bank.WOORD_MINIMAAL} willekeurige tekens. Onthouden hoeft niet: het staat hier en in je dienst.</span>
+          </span>
+        </div>
+        <button type="button" class="knop knop--rand knop--breed" data-woord-maak style="margin-top:9px">
+          Maak een sterk woord
+        </button>
       </div>
 
       ${!Bank.gekoppeld() ? `
@@ -729,7 +747,14 @@ export function koppel(wortel, params) {
   const bewaarAdres = debounce(adres => Bank.zetInstellingen({ adres }), 500);
   const bewaarWoord = debounce(woord => Bank.zetInstellingen({ woord }), 500);
   bankAdres?.addEventListener("input", e => { bewaarAdres(e.target.value); stemBankKnoppenAf(); });
-  bankWoord?.addEventListener("input", e => { bewaarWoord(e.target.value); stemBankKnoppenAf(); });
+  bankWoord?.addEventListener("input", e => {
+    bewaarWoord(e.target.value);
+    stemBankKnoppenAf();
+    /* De waarschuwing meteen bijwerken, zonder het scherm te vervangen
+       terwijl je typt. */
+    const zwak = wortel.querySelector("[data-woord-zwak]");
+    if (zwak) zwak.hidden = !Bank.woordZwak(e.target.value);
+  });
   stemBankKnoppenAf();
 
   wortel.addEventListener("change", e => {
@@ -828,6 +853,8 @@ export function koppel(wortel, params) {
     if (e.target.closest("[data-bank-proef]")) return e.rechtstreeks || bankProef();
     if (e.target.closest("[data-bank-koppel]")) return e.rechtstreeks || bankKoppelen();
     if (e.target.closest("[data-code-kopieer]")) return codeKopieren();
+    if (e.target.closest("[data-code-hier]")) return codeHierGebruiken();
+    if (e.target.closest("[data-woord-maak]")) return woordMaken();
     if (e.target.closest("[data-code-vergeet]")) return codeVergeten();
     if (e.target.closest("[data-code-plak]")) return e.rechtstreeks || codePlakken();
     const nieuweRek = e.target.closest("[data-bank-nieuwe-rekening]");
@@ -1314,6 +1341,73 @@ async function codeKopieren() {
     }
     melding("Kopiëren mocht niet. De code staat geselecteerd — houd hem vast en kies Kopiëren.", "fout");
   }
+}
+
+async function codeHierGebruiken() {
+  if (!eisBewerkrecht()) return;
+  const b = Bank.bank;
+  const zeker = await bevestig(
+    (Bank.gekoppeld()
+      ? `Dit vervangt je huidige koppeling met ${b.bankNaam || "je bank"}. `
+      : "")
+    + "Doe dit alleen als je het koppelen net zelf hier begon. Kreeg je deze link van iemand anders, "
+    + "dan zou zijn bankrekening in jouw app komen te staan.",
+    { titel: "Hier gebruiken?", bevestigLabel: "Ja, ik begon het zelf" });
+  if (!zeker) return;
+  try {
+    await Bank.gebruikHier();
+    melding("Gekoppeld. Je kunt transacties ophalen.", "goed");
+  } catch (fout) {
+    Bank.bank.fout = fout.message;
+    melding(fout.message, "fout");
+  }
+  meld();
+}
+
+/* Een sterk woord maken. Het moet op twee plekken hetzelfde staan: hier
+   en in je dienst. Dus zetten we het in het veld, laten het zien, en
+   zeggen erbij wat er nog moet gebeuren — en we zetten het pas vast als
+   jij zegt dat het ook in je dienst staat. Anders werkt de koppeling
+   meteen niet meer. */
+async function woordMaken() {
+  const woord = Bank.maakWoord();
+  const klaar = await dialoog({
+    titel: "Een sterk woord",
+    inhoud: `
+      <p class="dialoog__tekst">Zet dit woord in je dienst als <code>GELDZAKEN_WOORD</code>
+        (Cloudflare → je Worker → Settings → Variables and Secrets → bewerken), en tik daarna hier op
+        "Staat erin". Tot dan blijft je oude woord gelden.</p>
+      <pre class="overdrachtcode" data-nieuw-woord>${esc(woord)}</pre>
+      <button type="button" class="knop knop--breed" data-woord-kopieer>Kopiëren</button>`,
+    knoppen: [
+      { label: "Annuleren", waarde: null },
+      { label: "Staat erin", soort: "primair", waarde: true },
+    ],
+    opOpenen: laag => {
+      laag.querySelector("[data-woord-kopieer]")?.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(woord); melding("Gekopieerd.", "goed"); }
+        catch {
+          const vak = laag.querySelector("[data-nieuw-woord]");
+          const bereik = document.createRange();
+          bereik.selectNodeContents(vak);
+          getSelection().removeAllRanges();
+          getSelection().addRange(bereik);
+          melding("Kopiëren mocht niet. Het woord staat geselecteerd.", "fout");
+        }
+      });
+    },
+  });
+  if (!klaar) return;
+  await Bank.zetInstellingen({ woord });
+  const veld = document.querySelector("#bankwoord");
+  if (veld) veld.value = woord;
+  try {
+    await Bank.proefVerbinding();
+    melding("Nieuw woord werkt.", "goed");
+  } catch (fout) {
+    melding(`De dienst accepteert het nog niet: ${fout.message}`, "fout");
+  }
+  meld();
 }
 
 async function codeVergeten() {

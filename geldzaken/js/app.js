@@ -10,8 +10,17 @@
    Zolang dat niet klopt, komt er geen cijfer in beeld.
    ===================================================================== */
 
+
+/* Niet in een frame van een andere site. GitHub Pages laat ons geen
+   kopteksten zetten, dus doen we het hier: wie de app in een onzichtbaar
+   kader legt om je tikken te kapen, krijgt een lege pagina. */
+if (window.top !== window.self) {
+  document.documentElement.innerHTML = "";
+  throw new Error("Geldzaken draait niet in een frame.");
+}
+
 import { state, abonneer, start, Sync, magBewerken, eenvoudig } from "./store.js";
-import { $, zetValuta, zetPrivacy, melding, spoorBij } from "./util.js";
+import { $, esc, zetValuta, zetPrivacy, melding, spoorBij } from "./util.js";
 import * as Bank from "./bank.js";
 
 import * as Dashboard   from "./views/dashboard.js";
@@ -238,8 +247,8 @@ function standaardKop(scherm, params) {
     <header class="kop">
       ${scherm.terugknop ? `<button class="icoonknop icoonknop--kaal" data-terug aria-label="Terug">‹</button>` : ""}
       <div class="kop__titel">
-        <h1>${titel}</h1>
-        ${sub ? `<div class="kop__sub">${sub}</div>` : ""}
+        <h1>${esc(titel)}</h1>
+        ${sub ? `<div class="kop__sub">${esc(sub)}</div>` : ""}
       </div>
       <div class="kop__acties">${scherm.kopActies?.(params) || ""}</div>
     </header>`;
