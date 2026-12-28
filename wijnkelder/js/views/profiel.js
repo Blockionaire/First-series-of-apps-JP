@@ -138,6 +138,10 @@ function backupKaart() {
         <button class="knop" data-export>⬇ Back-up opslaan</button>
         <button class="knop" data-import>⬆ Back-up inlezen</button>
       </div>
+      <div data-niet-bewaard role="status" style="margin-top:11px" ${nietBewaard ? "" : "hidden"}>
+        <p class="metaregel" style="margin:0 0 7px">Deze back-up is nog niet bewaard.</p>
+        <button class="knop knop--klein" data-download>Download als bestand</button>
+      </div>
     </div>`;
 }
 
@@ -218,10 +222,8 @@ export function koppel(wortel) {
       return;
     }
 
-    if (e.target.closest("[data-export]")) {
-      const datum = new Date().toISOString().slice(0, 10);
-      return bewaarBackup(`wijnkelder-backup-${datum}.json`, exporteer());
-    }
+    if (e.target.closest("[data-export]"))   return bewaarBackup(backupNaam(), exporteer());
+    if (e.target.closest("[data-download]")) return downloadBackup(backupNaam(), exporteer());
 
     if (e.target.closest("[data-import]")) return importDialoog();
 
@@ -249,10 +251,30 @@ export function koppel(wortel) {
    apps waarmee je hem naar jezelf stuurt. Kan het toestel dat niet, of
    lukt het niet, dan wordt het bestand gedownload.
 
+   Een afgebroken deelmenu (AbortError) zegt niet waarom: zelf gesloten,
+   maar op de iPhone ook een bestand dat niet gelezen kon worden of een
+   menu dat niet verscheen. Dan start er niets vanzelf, maar staat er wel
+   een knop om te downloaden, tot er een back-up bewaard is.
+
    navigator.share mag alleen rechtstreeks vanuit een tik: zet er dus
    geen await voor.
    --------------------------------------------------------------- */
 let deeltSinds = 0;
+let nietBewaard = false;
+
+const backupNaam = () => `wijnkelder-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+function toonNietBewaard(aan) {
+  nietBewaard = aan;
+  const blok = document.querySelector("[data-niet-bewaard]");
+  if (blok) blok.hidden = !aan;
+}
+
+function downloadBackup(naam, tekst) {
+  downloadTekst(naam, tekst);
+  melding("Back-up gedownload", "goed");
+  toonNietBewaard(false);
+}
 
 async function bewaarBackup(naam, tekst) {
   /* Nog een tik terwijl het deelmenu aan het openen is. */
@@ -264,16 +286,16 @@ async function bewaarBackup(naam, tekst) {
     try {
       await navigator.share({ files: [bestand] });
       melding("Back-up bewaard of verstuurd", "goed");
+      toonNietBewaard(false);
       return;
     } catch (fout) {
-      if (fout?.name === "AbortError") return; // zelf gesloten: dan ook niets downloaden
+      if (fout?.name === "AbortError") return toonNietBewaard(true);
     } finally {
       deeltSinds = 0;
     }
   }
 
-  downloadTekst(naam, tekst);
-  melding("Back-up gedownload", "goed");
+  downloadBackup(naam, tekst);
 }
 
 /* Het bestand voor het deelmenu, of null als dit toestel dat niet kan.
