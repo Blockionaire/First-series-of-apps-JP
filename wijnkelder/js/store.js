@@ -371,28 +371,62 @@ export function exporteer() {
   }, null, 2);
 }
 
-export async function importeer(json, { vervang = false } = {}) {
+/* Geeft terug hoeveel records er zijn ingelezen. Bij samenvoegen komt in
+   `telling.alAanwezig` te staan hoeveel er al waren. */
+export async function importeer(json, { vervang = false, telling = {} } = {}) {
   const data = JSON.parse(json);
   if (data.app !== "wijnkelder") throw new Error("Dit is geen back-up van Wijnkelder.");
+
+  /* Eerst alles nakijken, dan pas wissen of schrijven: een beschadigd
+     bestand mag geen halve kelder achterlaten. */
+  for (const c of COLLECTIES) {
+    const records = data[c] || [];
+    if (!Array.isArray(records) || records.some(r => !["string", "number"].includes(typeof r?.id))) {
+      throw new Error("Deze back-up is beschadigd. Er is niets ingelezen.");
+    }
+  }
 
   if (vervang) {
     for (const c of COLLECTIES) { state[c] = []; if (opslagWerkt) await dbLeeg(c); }
   }
 
   let toegevoegd = 0;
+  if (!vervang) telling.alAanwezig = 0;
   for (const collectie of COLLECTIES) {
     const records = data[collectie] || [];
-    for (const rec of records) {
-      const bestaat = state[collectie].some(r => r.id === rec.id);
-      if (bestaat && !vervang) continue;
-      state[collectie].push(rec);
-      toegevoegd++;
+
+    if (vervang) {
+      for (const rec of records) state[collectie].push(rec);
+      toegevoegd += records.length;
+      if (opslagWerkt) await dbZetVeel(collectie, records);
+      continue;
     }
-    if (opslagWerkt) await dbZetVeel(collectie, records);
+
+    /* Samenvoegen: alleen wat hier nog niet staat, ook in de database.
+       Anders zet de back-up daar oude versies over de nieuwe heen. Eerst
+       wegschrijven, dan pas tonen: lukt het schrijven niet, dan telt het
+       bij een volgende poging niet als "stond er al". */
+    const bekend = new Set(state[collectie].map(r => r.id));
+    const nieuw = records.filter(r => !bekend.has(r.id) && bekend.add(r.id));
+    if (opslagWerkt) await dbZetVeel(collectie, nieuw);
+    for (const rec of nieuw) {
+      /* Kan tijdens het schrijven ook uit de cloud gekomen zijn. */
+      if (!state[collectie].some(r => r.id === rec.id)) state[collectie].push(rec);
+    }
+    toegevoegd += nieuw.length;
+    telling.alAanwezig += records.length - nieuw.length;
   }
 
-  if (data.instellingen) {
+  if (data.instellingen && vervang) {
     state.instellingen = { ...state.instellingen, ...data.instellingen, id: "app" };
+    if (opslagWerkt) await dbZet("instellingen", state.instellingen);
+  } else if (data.instellingen && typeof data.instellingen === "object") {
+    /* Samenvoegen: je eigen instellingen blijven, de back-up vult alleen
+       aan. Stelde je hier nog nooit iets in (bijgewerkt is 0), dan staan er
+       alleen standaardwaarden en gelden die van de back-up. */
+    state.instellingen = state.instellingen.bijgewerkt
+      ? { ...data.instellingen, ...state.instellingen }
+      : { ...state.instellingen, ...data.instellingen, id: "app" };
     if (opslagWerkt) await dbZet("instellingen", state.instellingen);
   }
 

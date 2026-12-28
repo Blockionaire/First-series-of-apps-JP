@@ -432,9 +432,20 @@ async function importDialoog() {
   }
 
   try {
-    const aantal = await importeer(tekst, { vervang: keuze === "vervang" });
-    melding(`${getal(aantal)} regels ingelezen`, "goed");
+    const telling = {};
+    const aantal = await importeer(tekst, { vervang: keuze === "vervang", telling });
+    melding(importTekst(aantal, telling.alAanwezig), "goed");
   } catch (err) {
     melding(err.message, "fout");
   }
+}
+
+/* `alAanwezig` is er alleen bij samenvoegen. */
+function importTekst(aantal, alAanwezig) {
+  if (alAanwezig == null) return `${getal(aantal)} regels ingelezen`;
+  if (!aantal) return alAanwezig ? "Alles uit deze back-up stond er al" : "Deze back-up is leeg";
+
+  const erbij = `${getal(aantal)} ${aantal === 1 ? "regel" : "regels"} toegevoegd`;
+  if (!alAanwezig) return erbij;
+  return `${erbij}, ${getal(alAanwezig)} ${alAanwezig === 1 ? "stond" : "stonden"} er al`;
 }
