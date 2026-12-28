@@ -220,9 +220,7 @@ export function koppel(wortel) {
 
     if (e.target.closest("[data-export]")) {
       const datum = new Date().toISOString().slice(0, 10);
-      downloadTekst(`wijnkelder-backup-${datum}.json`, exporteer());
-      melding("Back-up gedownload", "goed");
-      return;
+      return bewaarBackup(`wijnkelder-backup-${datum}.json`, exporteer());
     }
 
     if (e.target.closest("[data-import]")) return importDialoog();
@@ -242,6 +240,53 @@ export function koppel(wortel) {
       ga("#/start");
     }
   });
+}
+
+/* ---------------------------------------------------------------
+   Back-up bewaren
+   ---------------------------------------------------------------
+   Op een telefoon opent het deelmenu, met "Bewaar in Bestanden" en alle
+   apps waarmee je hem naar jezelf stuurt. Kan het toestel dat niet, of
+   lukt het niet, dan wordt het bestand gedownload.
+
+   navigator.share mag alleen rechtstreeks vanuit een tik: zet er dus
+   geen await voor.
+   --------------------------------------------------------------- */
+let deeltSinds = 0;
+
+async function bewaarBackup(naam, tekst) {
+  /* Nog een tik terwijl het deelmenu aan het openen is. */
+  if (Date.now() - deeltSinds < 10000) return;
+
+  const bestand = deelbaar(naam, tekst);
+  if (bestand) {
+    deeltSinds = Date.now();
+    try {
+      await navigator.share({ files: [bestand] });
+      melding("Back-up bewaard of verstuurd", "goed");
+      return;
+    } catch (fout) {
+      if (fout?.name === "AbortError") return; // zelf gesloten: dan ook niets downloaden
+    } finally {
+      deeltSinds = 0;
+    }
+  }
+
+  downloadTekst(naam, tekst);
+  melding("Back-up gedownload", "goed");
+}
+
+/* Het bestand voor het deelmenu, of null als dit toestel dat niet kan.
+   Op een computer blijft het een download: in het deelmenu daar kun je
+   een bestand vaak niet opslaan. */
+function deelbaar(naam, tekst) {
+  try {
+    if (!window.matchMedia("(pointer: coarse)").matches) return null;
+    const bestand = new File([tekst], naam, { type: "application/json" });
+    return navigator.canShare?.({ files: [bestand] }) ? bestand : null;
+  } catch {
+    return null;
+  }
 }
 
 /* ---------------------------------------------------------------

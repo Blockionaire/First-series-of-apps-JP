@@ -78,7 +78,8 @@ maanden, en hoe lang je voorraad in dat tempo nog meegaat.
 ### Verder
 - **Donker en licht thema**, standaard volgt hij je telefoon.
 - **Back-up** als één JSON-bestand met alles erin, inclusief de etiketfoto's.
-  Inlezen kan samenvoegend of vervangend.
+  Op je telefoon opent het deelmenu: kies "Bewaar in Bestanden" of stuur hem naar
+  jezelf. Inlezen kan samenvoegend of vervangend.
 - **Werkt offline.** Alles staat in de database van je telefoon zelf.
 - Valuta instelbaar (euro, pond, dollar, frank) — alleen de weergave, er wordt
   niet omgerekend.
