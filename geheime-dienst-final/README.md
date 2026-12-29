@@ -129,7 +129,11 @@ Elke reset verhoogt een rondenummer dat meetelt in de "dit heb ik al gelezen"-te
 
 ### Beveiliging
 
-De Firestore-regels staan open tot en met 31 december 2026 — prima voor een besloten campingspel, maar deel de link alleen binnen je spelersgroep. De Firebase-sleutel in `firebase-config.js` hoort openbaar te zijn bij een web-app en is geen wachtwoord.
+De Firestore-regels staan in `firestore.rules`. Plaatsen: **Firebase Console → Firestore Database → Rules**, alles vervangen door de inhoud van dat bestand, **Publish**. Er zit geen einddatum in.
+
+**Let op:** de boodschappenapp gebruikt hetzelfde Firebase-project (`geheime-dienst`), en Geldzaken leest daar de bonnen uit. De regels gelden dus voor alle drie: haal je het boodschappendeel weg, dan werkt de lijst niet meer. Komt er een nieuwe collectie bij, dan moet die ook in de regels.
+
+De regels sluiten alles af wat de apps niet gebruiken en leggen berichten, namen en het spelleiderschap vast. Ze controleren **niet wie je bent**, want de apps gebruiken geen Firebase-login: wie het project kent kan nog steeds meelezen en wissen. Deel de link daarom alleen binnen je spelersgroep. De Firebase-sleutel in `firebase-config.js` hoort openbaar te zijn bij een web-app en is geen wachtwoord.
 
 Pincodes worden nooit als leesbare cijfers opgeslagen: van de code + je naam wordt een SHA-256-hash gemaakt en alleen die hash gaat de database in. De pincode is bedoeld tegen meekijkende medespelers op een gedeelde telefoon, niet tegen iemand die de database zelf openbreekt.
 
