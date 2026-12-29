@@ -1,0 +1,72 @@
+rules_version = '2';
+
+// Firestore-regels voor het project "geheime-dienst".
+// Hier draaien TWEE apps op: Geheime Dienst en Huisje OVS Boodschappen
+// (Geldzaken leest daar de bonnen uit mee). Alles wat hieronder niet
+// genoemd staat, is dicht. Er zit geen einddatum in.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- GEHEIME DIENST ----------
+
+    // Je naam en het spelleiderschap liggen vast zodra je bent aangemeld.
+    match /players/{id} {
+      allow read, create, delete: if true;
+      allow update: if request.resource.data.get('name', '') == resource.data.get('name', '')
+                    && request.resource.data.get('isLeader', false) == resource.data.get('isLeader', false);
+    }
+
+    match /chats/{chatId} {
+      allow read, write: if true;
+
+      // Een verstuurd bericht ligt vast: alleen een emoji-reactie
+      // (veld r_<spelerId>) mag er later nog bij, eentje per keer.
+      match /messages/{id} {
+        allow read, delete: if true;
+        allow create: if request.resource.data.at is number;
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().size() <= 1
+                      && !request.resource.data.diff(resource.data).affectedKeys().hasAny(
+                           ['t', 'at', 'sid', 'sn', 'type', 're', 'mentions', 'allen',
+                            'imgId', 'vidId', 'posterId', 'mid', 'rid', 'hid', 'vid',
+                            'vdid', 'pid', 'pollId', 'reportId', 'opts']);
+      }
+    }
+
+    match /missions/{id} {
+      allow read, write: if true;
+      match /photos/{foto} { allow read, write: if true; }
+    }
+
+    match /videos/{id} {
+      allow read, write: if true;
+      match /stukken/{stuk} { allow read, write: if true; }
+    }
+
+    // Een foto wordt nooit achteraf aangepast.
+    match /images/{id} {
+      allow read, create, delete: if true;
+    }
+
+    match /settings/main { allow read, write: if true; }
+
+    // ---------- OVERIGE COLLECTIES (spel + boodschappen) ----------
+
+    match /{collectie}/{id} {
+      allow read, write: if spelCollectie(collectie) || boodschappenCollectie(collectie);
+    }
+
+    function spelCollectie(c) {
+      return c in ['deadlines', 'hackerQuestions', 'hunts', 'huntEntries',
+                   'missionLib', 'missionPolls', 'peilingen', 'pinResets',
+                   'raadselplan', 'reports', 'riddles', 'riddleAttempts',
+                   'roleRequests', 'takeovers', 'typing', 'verdenkingen',
+                   'verleidDoelen', 'verleidingen'];
+    }
+
+    // Elk huishouden heeft zijn eigen code als voorvoegsel, bijv. ovs_items.
+    function boodschappenCollectie(c) {
+      return c.matches('^[a-z0-9]{3,12}_(leden|items|fotos|winkels|vast|geleerd|cats|producten|gerechten|menu|bonnen|meta)$');
+    }
+  }
+}
