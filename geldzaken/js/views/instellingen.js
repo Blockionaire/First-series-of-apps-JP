@@ -372,6 +372,17 @@ function bankBlok() {
               </span>
             </div>` : ""}
 
+          ${b.kwijt ? `
+            <div class="signaal signaal--let-op" style="margin-top:10px">
+              <span class="signaal__icoon">💳</span>
+              <span>
+                <span class="signaal__titel">Kies je rekeningen nog even</span>
+                <span class="signaal__tekst">Na het opnieuw koppelen ${b.kwijt === 1
+                  ? "herkende de app één rekening niet"
+                  : `herkende de app ${b.kwijt} rekeningen niet`}. Tik op Rekeningen kiezen en vink aan wat je wilt volgen.</span>
+              </span>
+            </div>` : ""}
+
           <div class="knoprij knoprij--gelijk" style="margin-top:12px">
             <a class="knop knop--primair" href="#/importeren">Transacties ophalen</a>
             <button class="knop" data-bank-rekening>Rekeningen kiezen</button>
@@ -1078,7 +1089,10 @@ async function bankRekeningKiezen() {
     return meld();
   }
 
-  const gekozen = new Set(Bank.bank.rekeningen.map(r => r.id));
+  /* Alleen nummers die in deze koppeling bestaan. Een nummer van een
+     vorige telde mee als keuze zonder dat er een vinkje stond. */
+  const gekozen = new Set(Bank.bank.rekeningen.map(r => r.id)
+    .filter(id => gegevens.rekeningen.some(r => r.id === id)));
 
   const klaar = await dialoog({
     titel: "Welke rekeningen volgen?",

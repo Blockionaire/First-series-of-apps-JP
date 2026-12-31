@@ -293,6 +293,16 @@ niets mis: je browser stuurt dan geen herkomst mee. Dat hoort zo.
 
 **"De toestemming bij je bank is verlopen"** — koppel opnieuw onder ⚙️ → Je bank.
 
+Zegt de app dit terwijl je bank de toestemming nog als geldig toont, dan draait er
+een dienst van vóór v35 of een app van vóór v42. Die vroegen na het opnieuw koppelen
+nog naar de rekeningnummers van de vorige koppeling, kregen daarop terecht "verlopen"
+te horen, en gooiden vervolgens de nieuwe weg. Zet `worker.js` opnieuw neer en koppel
+nog één keer.
+
+**"Enable Banking weigerde het verzoek (401 — …)"** — dit gaat niet over je
+toestemming. De code achter het streepje is die van Enable Banking zelf. Blijft het
+zo, controleer dan of `EB_APP_ID` en `EB_SLEUTEL` bij dezelfde app horen.
+
 **"Je bank staat even geen nieuwe ophaalronde toe"** — je zit aan de limiet van je
 bank. Een paar uur wachten.
 

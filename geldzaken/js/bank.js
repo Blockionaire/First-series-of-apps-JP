@@ -72,6 +72,8 @@ export const bank = {
      hierboven blijven staan om een bestaande koppeling over te zetten;
      zie `laad`. */
   rekeningen: [],
+  vorige: [],           // gevolgd in een eerdere koppeling; zie kiesRekeningen
+  kwijt: 0,             // hoeveel daarvan de app niet terugvond; zie zetOver
   geldigTot: "",        // wanneer de toestemming verloopt
   laatst: 0,            // wanneer er voor het laatst is opgehaald
   laatstVerwerkt: 0,    // wanneer je er voor het laatst echt iets mee deed
@@ -99,7 +101,7 @@ export const bank = {
    mist hij reparaties die hier allang zijn gedaan en zoek je een fout op
    de verkeerde plek. Ophogen zodra de app iets nodig heeft dat alleen in
    een nieuwere dienst zit. */
-export const DIENST_NODIG = 34;
+export const DIENST_NODIG = 35;
 
 const versieNummer = v => {
   const m = /^v(\d+)$/.exec(String(v || "").trim());
@@ -345,6 +347,7 @@ export async function vergeetAlles() {
   Object.assign(bank, {
     adres: "", woord: "", sessie: "", overdracht: "", overdrachtVreemd: false, wachtOp: null,
     bankNaam: "", rekening: "", rekeningNaam: "", iban: "", appRekening: "", rekeningen: [],
+    vorige: [], kwijt: 0,
     wachtend: [], geldigTot: "", laatst: 0, laatstVerwerkt: 0, laatstGeprobeerd: 0,
     aiAan: false, fout: null, proef: null,
   });
@@ -415,23 +418,33 @@ async function roep(pad, { methode = "GET", lijf = null } = {}) {
     }
     if (antwoord.status === 403) throw new Error(gegevens?.fout || "De dienst laat dit adres niet toe.");
 
-    /* Zegt je bank dat deze sessie niet bestaat, dan hóórt de app te
-       stoppen met doen alsof je gekoppeld bent. Bleef hij dat volhouden,
-       dan stond er "Gekoppeld met Rabobank" boven een knop die bij elke
-       tik dezelfde klacht gaf, en was er niets dat je op het idee bracht
-       om gewoon opnieuw te koppelen. */
-    if (gegevens?.opnieuw) {
-      spoorBij("de sessie bestaat niet meer — koppeling losgelaten");
-      bank.sessie = "";
-      bank.rekening = "";
-      bank.rekeningNaam = "";
-      bank.geldigTot = "";
-      await bewaar();
-      meld();
-    }
-    throw new Error(gegevens?.fout || "De bankdienst gaf een fout terug.");
+    /* Wat er met de koppeling moet gebeuren beslist de aanroeper: die
+       weet of dit over de koppeling ging of over één rekening. */
+    if (gegevens?.dienst) bank.dienstVersie = gegevens.dienst;
+    const e = new Error(gegevens?.fout || "De bankdienst gaf een fout terug.");
+    e.opnieuw = !!gegevens?.opnieuw;
+    e.oudeRekening = !!gegevens?.oudeRekening;
+    throw e;
   }
   return gegevens || {};
+}
+
+/* Zegt je bank dat deze sessie niet bestaat, dan hóórt de app te
+   stoppen met doen alsof je gekoppeld bent. Bleef hij dat volhouden, dan
+   stond er "Gekoppeld met Rabobank" boven een knop die bij elke tik
+   dezelfde klacht gaf, en was er niets dat je op het idee bracht om
+   gewoon opnieuw te koppelen.
+
+   Wélke rekeningen je volgde blijft staan. Daaraan herkennen we ze
+   straks terug, zodat je niet opnieuw hoeft te kiezen. */
+async function laatSessieLos() {
+  spoorBij("de sessie bestaat niet meer — koppeling losgelaten");
+  bank.sessie = "";
+  bank.rekening = "";
+  bank.rekeningNaam = "";
+  bank.geldigTot = "";
+  await bewaar();
+  meld();
 }
 
 export async function proefVerbinding() {
@@ -615,7 +628,7 @@ export async function verwerkTerugkomst() {
    rekeningen eraan hangen. Hoort er maar één bij, dan kiezen we die
    vast. Dit loopt langs twee kanten binnen — recht van de bank terug,
    en overgenomen uit een andere browser — dus staat het hier apart. */
-async function zetSessie(sessie) {
+async function zetSessie(sessie, meegekregen = null) {
   bank.sessie = sessie;
   bank.overdracht = "";
   bank.overdrachtVreemd = false;
@@ -623,12 +636,17 @@ async function zetSessie(sessie) {
   await bewaar();
 
   try {
-    const { rekeningen, bank: naam, geldigTot } = await haalRekeningen();
+    /* Sinds v35 geeft de dienst de rekeningen meteen bij het inwisselen;
+       daar staan de IBAN's in. Een oudere dienst vragen we ernaar. */
+    const { rekeningen, bank: naam, geldigTot } =
+      meegekregen?.rekeningen?.length ? meegekregen : await haalRekeningen();
     if (naam) bank.bankNaam = naam;
     if (geldigTot) bank.geldigTot = geldigTot;
     if (rekeningen.length === 1) {
       /* Is er maar één, dan hoef je niets te kiezen. */
       await kiesRekeningen([rekeningen[0]]);
+    } else {
+      await zetOver(rekeningen);
     }
     await bewaar();
   } catch (e) {
@@ -641,7 +659,7 @@ async function zetSessie(sessie) {
 async function wisselCodeIn(code) {
   const uit = await roep("/sessie", { methode: "POST", lijf: { code } });
   if (!uit?.sessie) throw new Error("De dienst gaf geen sessie terug.");
-  await zetSessie(uit.sessie);
+  await zetSessie(uit.sessie, uit);
   if (bank.fout) throw new Error(bank.fout);
 }
 
@@ -693,7 +711,14 @@ export async function neemOver(waarde) {
 }
 
 export async function haalRekeningen() {
-  const uit = await roep("/rekeningen", { methode: "POST", lijf: { sessie: bank.sessie } });
+  let uit;
+  try {
+    uit = await roep("/rekeningen", { methode: "POST", lijf: { sessie: bank.sessie } });
+  } catch (e) {
+    /* Dit ging over de koppeling zelf, dus hier is het echt voorbij. */
+    if (e.opnieuw) await laatSessieLos();
+    throw e;
+  }
   return { rekeningen: uit.rekeningen || [], bank: uit.bank || "", geldigTot: uit.geldigTot || "" };
 }
 
@@ -707,21 +732,87 @@ export const rekeningMetIban = iban => {
   return state.rekeningen.find(r => kaalIban(r.iban) === kaal) || null;
 };
 
+/* Welke rekening die je al volgde is dit?
+
+   Een rekening krijgt bij elke koppeling een ander nummer. Zochten we
+   alleen daarop, dan was na opnieuw koppelen elke rekening onbekend. Dus
+   daarna op het kenmerk, dat wél gelijk blijft, en dan op de IBAN — die
+   van je bank, of die je zelf invulde bij de rekening waar hij hoort. */
+function vondVoor(r, oude) {
+  const iban = kaalIban(r.iban);
+  const eigen = o => kaalIban(state.rekeningen.find(a => a.id === o.appRekening)?.iban);
+  return oude.find(o => o.id === r.id)
+    || (r.kenmerk && oude.find(o => o.kenmerk === r.kenmerk))
+    || (iban && oude.find(o => kaalIban(o.iban) === iban))
+    || (iban && oude.find(o => !o.iban && eigen(o) === iban))
+    || null;
+}
+
+/* Wat je volgde overzetten op de nummers van deze koppeling. Rekeningen
+   die er niet meer in zitten vallen af: vragen naar een oud nummer levert
+   alleen "verlopen" op, over een koppeling die allang voorbij is.
+   Geeft terug of er iets veranderde. */
+async function zetOver(lijst) {
+  const oude = bank.rekeningen;
+  if (!oude.length || !lijst.length) return false;
+  if (oude.every(o => lijst.some(r => r.id === o.id))) return false;
+  const terug = lijst.filter(r => vondVoor(r, oude));
+  spoorBij(`nieuwe rekeningnummers: ${terug.length} van ${oude.length} teruggevonden`);
+  await kiesRekeningen(terug);
+  /* Stil één rekening minder volgen is erger dan een vraag stellen. */
+  bank.kwijt = Math.max(0, oude.length - terug.length);
+  await bewaar();
+  return true;
+}
+
+/* Iets doen met de rekeningen die je volgt, en bij "verlopen" eerst
+   nagaan wát er verlopen is.
+
+   Dat kan over de koppeling gaan, maar net zo goed over het nummer van
+   een rekening uit een vorige koppeling. Hier ging het mis: de app nam
+   het eerste aan en gooide een koppeling weg die net gemaakt was. Nu
+   vragen we de koppeling zelf op. Leeft die, dan zetten we de nummers
+   recht en proberen het nog één keer. */
+async function metVerseNummers(werk) {
+  try {
+    return await werk();
+  } catch (e) {
+    if (!e.opnieuw && !e.oudeRekening) throw e;
+    spoorBij("geweigerd — nakijken of het aan de koppeling ligt of aan het rekeningnummer");
+    const { rekeningen } = await haalRekeningen();   // is de koppeling weg, dan laat deze hem los
+    if (await zetOver(rekeningen)) return werk();
+    /* De koppeling leeft en de nummers kloppen, en toch "verlopen". Een
+       dienst van vóór v35 zegt dat bij elke weigering; dan weten we het
+       niet en gooien we niets weg. */
+    if (e.opnieuw && !dienstVerouderd()) await laatSessieLos();
+    throw e;
+  }
+}
+
 /* Welke rekeningen volg je? Wat je al had gekoppeld blijft staan; wat
    er nieuw bij komt zoeken we op IBAN op in je boekhouding. */
 export async function kiesRekeningen(lijst) {
+  const oude = [...bank.rekeningen, ...(bank.vorige || [])];
+  const gebruikt = new Set();
   bank.rekeningen = lijst.map(r => {
-    const bestond = bank.rekeningen.find(b => b.id === r.id);
+    const bestond = vondVoor(r, oude);
+    if (bestond) gebruikt.add(bestond);
     const iban = r.iban || bestond?.iban || "";
     return {
       id: r.id,
       iban,
+      kenmerk: r.kenmerk || bestond?.kenmerk || "",
       naam: r.naam || bestond?.naam || "",
       soort: r.soort || bestond?.soort || "",
       saldo: bestond?.saldo || null,
       appRekening: bestond?.appRekening || rekeningMetIban(iban)?.id || "",
     };
   });
+
+  /* Wat we niet terugvonden bewaren we nog even. Noemt je bank de IBAN
+     pas later, dan weten we alsnog waar die rekening bij jou hoort. */
+  bank.vorige = oude.filter(o => !gebruikt.has(o)).slice(0, 12);
+  bank.kwijt = 0;
 
   /* De oude velden meenemen, zodat een scherm dat ze nog leest niets
      geks laat zien. */
@@ -786,6 +877,10 @@ export async function loskoppelen() {
    --------------------------------------------------------------- */
 export async function haalSaldi() {
   if (!gekoppeld() || !bank.rekeningen.length) return 0;
+  return metVerseNummers(vraagSaldi);
+}
+
+async function vraagSaldi() {
   let gelukt = 0;
   for (const r of bank.rekeningen) {
     try {
@@ -796,6 +891,7 @@ export async function haalSaldi() {
       }
     } catch (fout) {
       spoorBij(`saldo ophalen lukte niet: ${fout.message}`);
+      if (fout.opnieuw || fout.oudeRekening) throw fout;
       /* Een oude dienst: de volgende rekening gaat net zo. */
       if (/onbekend pad/i.test(fout.message)) break;
     }
@@ -821,11 +917,27 @@ export function bankSaldoVan(appRekeningId) {
    --------------------------------------------------------------- */
 export async function haalTransacties({ vanaf = null, alles = false } = {}) {
   if (!gekoppeld()) throw new Error("Er is nog geen bankrekening gekoppeld.");
-  if (!bank.rekeningen.length) throw new Error("Kies eerst welke rekeningen je wilt volgen.");
 
   bank.bezig = true;
   bank.fout = null;
   try {
+    const uitslag = await metVerseNummers(vraagTransacties);
+
+    bank.laatst = Date.now();
+    await bewaar();
+    /* Meteen de standen erbij: dan zie je na het nakijken of het klopt.
+       Lukt dat niet, dan zijn de boekingen er toch. */
+    haalSaldi().catch(() => {});
+    return uitslag;
+  } catch (e) {
+    bank.fout = e.message;
+    throw e;
+  } finally {
+    bank.bezig = false;
+  }
+
+  async function vraagTransacties() {
+    if (!bank.rekeningen.length) throw new Error("Kies eerst welke rekeningen je wilt volgen.");
     const alle = [];
     let afgekapt = false;
 
@@ -844,18 +956,7 @@ export async function haalTransacties({ vanaf = null, alles = false } = {}) {
         alle.push({ ...t, bron: r.id, appRekening: r.appRekening || "" });
       }
     }
-
-    bank.laatst = Date.now();
-    await bewaar();
-    /* Meteen de standen erbij: dan zie je na het nakijken of het klopt.
-       Lukt dat niet, dan zijn de boekingen er toch. */
-    haalSaldi().catch(() => {});
     return { transacties: alle, afgekapt };
-  } catch (e) {
-    bank.fout = e.message;
-    throw e;
-  } finally {
-    bank.bezig = false;
   }
 }
 

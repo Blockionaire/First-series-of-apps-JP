@@ -46,7 +46,7 @@ const UUR = 3600;
    die je krijgt als je het adres gewoon in je browser opent.
 
    Ophogen bij elke wijziging die je moet neerzetten. */
-const VERSIE = "v34";
+const VERSIE = "v35";
 
 /* Hoe lang de toestemming bij de bank geldig is. Zes maanden is wat de
    meeste banken maximaal toestaan; is jouw bank strenger, dan nemen we
@@ -147,6 +147,8 @@ export default {
         fout: e?.publiek || "Er ging iets mis bij het ophalen.",
         /* De app moet weten dat doorgaan geen zin heeft. */
         ...(e?.opnieuw ? { opnieuw: true } : {}),
+        /* De koppeling leeft, maar deze rekening hoort bij een vorige. */
+        ...(e?.oudeRekening ? { oudeRekening: true } : {}),
         dienst: VERSIE,
       }, e?.status || 500, naar);
     }
@@ -328,11 +330,12 @@ async function bij(omgeving, pad, opties = {}) {
        je "(400 400)" te lezen: tweemaal hetzelfde en nergens goed voor.
        Wat je dan wél verder helpt staat in `message`, en dat gooiden we
        weg. Dus: alleen een naam telt als code, en de tekst gaat mee. */
-    const naam = [gegevens?.code, gegevens?.error]
+    const naam = [gegevens?.error, gegevens?.code]
       .find(w => typeof w === "string" && /[a-z]/i.test(w)) || "";
     const zin = [gegevens?.message, gegevens?.detail, gegevens?.error_description, gegevens?.description]
       .find(w => typeof w === "string" && w.trim()) || "";
     const e = mis(uitleg(antw.status, naam, zin), antw.status === 401 ? 502 : antw.status);
+    e.ebStatus = antw.status;
     if (sessieWeg(antw.status, naam, zin)) e.opnieuw = true;
     throw e;
   }
@@ -343,20 +346,38 @@ async function bij(omgeving, pad, opties = {}) {
 /* Fouten waarna doorgaan geen zin heeft: de sessie die de app bewaart
    bestaat niet meer. Dan hoort de app te stoppen met doen alsof je
    gekoppeld bent, in plaats van bij elke poging dezelfde klacht te
-   herhalen. Vandaar een apart merk, dat meegaat in het antwoord. */
-const SESSIE_WEG = ["EXPIRED_SESSION", "SESSION_DOES_NOT_EXIST", "INVALID_SESSION"];
+   herhalen. Vandaar een apart merk, dat meegaat in het antwoord.
+
+   Alleen op naam, niet op 401. Enable Banking zegt er zelf bij dat een
+   401 ook bij andere fouten hoort; wie elke 401 "verlopen" noemt gooit
+   een koppeling weg die bij de bank nog een half jaar geldig is. */
+const SESSIE_WEG = ["EXPIRED_SESSION", "CLOSED_SESSION", "REVOKED_SESSION",
+                    "SESSION_DOES_NOT_EXIST", "INVALID_SESSION"];
 const sessieWeg = (status, code, zin = "") =>
-  SESSIE_WEG.includes(code) || status === 401 || (status === 404 && /session/i.test(zin));
+  SESSIE_WEG.includes(code) || (!code && status === 404 && /session/i.test(zin));
 
 function uitleg(status, code, zin = "") {
-  if (code === "SESSION_DOES_NOT_EXIST" || (status === 404 && /session/i.test(zin))) {
+  if (code === "SESSION_DOES_NOT_EXIST" || (!code && status === 404 && /session/i.test(zin))) {
     return "Deze koppeling bestaat niet meer bij je bank. Koppel je rekening opnieuw.";
   }
-  if (code === "EXPIRED_SESSION" || status === 401) {
+  if (code === "EXPIRED_SESSION") {
     return "De toestemming bij je bank is verlopen. Koppel je rekening opnieuw.";
+  }
+  if (code === "CLOSED_SESSION" || code === "REVOKED_SESSION" || code === "INVALID_SESSION") {
+    return `Deze koppeling is beëindigd (${code}). Koppel je rekening opnieuw.`;
+  }
+  if (["EXPIRED_AUTHORIZATION_CODE", "WRONG_AUTHORIZATION_CODE", "ALREADY_AUTHORIZED"].includes(code)) {
+    const reden = [code, (zin || "").trim().slice(0, 200)].filter(Boolean).join(": ");
+    return `De code van je bank was al gebruikt of te oud (${reden}). Begin het koppelen opnieuw.`;
   }
   if (code === "ASPSP_RATE_LIMIT_EXCEEDED" || status === 429) {
     return "Je bank staat even geen nieuwe ophaalronde toe. Probeer het over een paar uur weer.";
+  }
+  if (status === 401) {
+    /* Bewust niet "verlopen": dat weten we hier niet. */
+    const reden = [code, (zin || "").trim().slice(0, 200)].filter(Boolean).join(": ");
+    return `Enable Banking weigerde het verzoek (401${reden ? ` — ${reden}` : ""}). `
+      + "Je koppeling blijft staan. Blijft dit zo, kijk dan of EB_APP_ID en EB_SLEUTEL in je dienst bij elkaar horen.";
   }
   if (status === 403) return "Deze rekening is niet gekoppeld aan je Enable Banking-app.";
   if (status >= 500) return "Je bank of Enable Banking is even niet bereikbaar.";
@@ -533,7 +554,15 @@ async function maakSessie(verzoek, omgeving) {
     body: JSON.stringify({ code }),
   });
   if (!sessie?.session_id) throw mis("De bank gaf geen sessie terug.", 502);
-  return { sessie: sessie.session_id };
+  /* De rekeningen meteen meegeven. Enable Banking noemt IBAN en naam
+     alleen hier, op het moment van inwisselen — vraag je de sessie later
+     op, dan staan er enkel nog nummers in. */
+  return {
+    sessie: sessie.session_id,
+    rekeningen: rekeningLijst(sessie),
+    bank: sessie?.aspsp?.name || "",
+    geldigTot: sessie?.access?.valid_until || null,
+  };
 }
 
 /* ---------------------------------------------------------------
@@ -550,25 +579,88 @@ function sessieUit(gegevens) {
   return s;
 }
 
+const rekeningLijst = gegevens =>
+  (gegevens?.accounts_data || gegevens?.accounts || []).map(r => {
+    const id = typeof r === "string" ? r : (r?.uid || r?.account_id || "");
+    return rekeningNetjes(typeof id === "string" ? id : "", typeof r === "string" ? {} : r);
+  }).filter(r => r.id);
+
+const rekeningNetjes = (id, details) => ({
+  id,
+  iban: details?.account_id?.iban || details?.iban || "",
+  naam: details?.name || details?.product || details?.details || "",
+  valuta: details?.currency || "EUR",
+  /* Wat voor rekening het volgens de bank is, zodat een spaarrekening
+     in de app ook als spaarrekening begint. */
+  soort: SOORT_REKENING[details?.cash_account_type] || "",
+  /* Blijft gelijk als je opnieuw koppelt, in tegenstelling tot id. */
+  kenmerk: details?.identification_hash || "",
+});
+
+/* Een sessie opvragen, en zeggen dat hij weg is als dat zo is. Een
+   sessie die niet meer geldt komt gewoon met een 200 terug; dat staat
+   dan alleen in `status`. */
+const SESSIE_DOOD = ["EXPIRED", "CLOSED", "REVOKED", "CANCELLED", "INVALID"];
+
+async function haalSessie(sessie, omgeving) {
+  const gegevens = await bij(omgeving, `/sessions/${encodeURIComponent(sessie)}`);
+  if (SESSIE_DOOD.includes(gegevens?.status)) {
+    const e = mis(gegevens.status === "EXPIRED"
+      ? "De toestemming bij je bank is verlopen. Koppel je rekening opnieuw."
+      : `Deze koppeling is beëindigd (${gegevens.status}). Koppel je rekening opnieuw.`, 502);
+    e.opnieuw = true;
+    throw e;
+  }
+  return gegevens;
+}
+
+/* Iets opvragen bij één rekening, en bij een weigering uitzoeken wát er
+   geweigerd werd.
+
+   Een rekening krijgt bij elke koppeling een ander nummer. Vraagt de app
+   met een nummer van een vorige koppeling, dan zegt Enable Banking
+   "verlopen" — over die vorige. Zonder na te vragen leek dat over de
+   nieuwe te gaan, en werd die weggegooid. Dus kijken we eerst of de
+   sessie zelf nog leeft, en of deze rekening er wel in zit. */
+async function bijRekening(omgeving, sessie, rekening, pad) {
+  try {
+    return await bij(omgeving, `/accounts/${encodeURIComponent(rekening)}${pad}`);
+  } catch (e) {
+    if (!e.opnieuw && ![401, 403, 404].includes(e.ebStatus)) throw e;
+
+    let gegevens;
+    try {
+      gegevens = await haalSessie(sessie, omgeving);
+    } catch (bijSessie) {
+      if (bijSessie.opnieuw) throw bijSessie;
+      /* Niet na te gaan. Dan houden we de koppeling liever vast dan dat
+         we er een weggooien die misschien nog goed is. */
+      e.opnieuw = false;
+      throw e;
+    }
+    if (!rekeningLijst(gegevens).some(r => r.id === rekening)) {
+      const oud = mis("Deze rekening hoort bij een eerdere koppeling. "
+        + "Kies je rekeningen opnieuw onder Je bank.", 409);
+      oud.oudeRekening = true;
+      throw oud;
+    }
+    throw e;
+  }
+}
+
 async function rekeningen(verzoek, omgeving) {
   const sessie = sessieUit(await lijf(verzoek));
-  const gegevens = await bij(omgeving, `/sessions/${encodeURIComponent(sessie)}`);
+  const gegevens = await haalSessie(sessie, omgeving);
 
-  const lijst = (gegevens?.accounts_data || gegevens?.accounts || []).map(r => {
-    const id = typeof r === "string" ? r : (r.uid || r.account_id || "");
-    const details = typeof r === "string" ? {} : r;
-    return {
-      id,
-      iban: details?.account_id?.iban || details?.iban || "",
-      naam: details?.name || details?.product || details?.details || "",
-      valuta: details?.currency || "EUR",
-      /* Wat voor rekening het volgens de bank is, zodat een spaarrekening
-         in de app ook als spaarrekening begint. */
-      soort: SOORT_REKENING[details?.cash_account_type] || "",
-      /* Blijft gelijk als je opnieuw koppelt, in tegenstelling tot id. */
-      kenmerk: details?.identification_hash || "",
-    };
-  }).filter(r => r.id);
+  /* Een opgevraagde sessie noemt geen IBAN's. Die halen we per rekening
+     op; lukt dat niet, dan blijft het bij het nummer. */
+  const lijst = await Promise.all(rekeningLijst(gegevens).map(async r => {
+    if (r.iban) return r;
+    try {
+      const d = rekeningNetjes(r.id, await bij(omgeving, `/accounts/${encodeURIComponent(r.id)}/details`));
+      return { ...d, kenmerk: r.kenmerk || d.kenmerk };
+    } catch { return r; }
+  }));
 
   return {
     rekeningen: lijst,
@@ -587,11 +679,11 @@ const VOORKEUR_SALDO = ["CLBD", "ITBD", "XPCD", "ITAV", "CLAV", "OPBD"];
 
 async function saldo(verzoek, omgeving) {
   const gegevens = await lijf(verzoek);
-  sessieUit(gegevens);
+  const sessie = sessieUit(gegevens);
   const rekening = String(gegevens?.rekening || "").trim();
   if (!/^[\w-]{1,100}$/.test(rekening)) throw mis("Geen geldige rekening.");
 
-  const uit = await bij(omgeving, `/accounts/${encodeURIComponent(rekening)}/balances`);
+  const uit = await bijRekening(omgeving, sessie, rekening, "/balances");
   const standen = (uit?.balances || [])
     .map(b => ({
       bedrag: Number(b?.balance_amount?.amount),
@@ -628,8 +720,7 @@ async function transacties(verzoek, omgeving) {
     if (vanaf) vragen.set("date_from", vanaf);
     if (sleutelVolgende) vragen.set("continuation_key", sleutelVolgende);
 
-    const pagina = await bij(omgeving,
-      `/accounts/${encodeURIComponent(rekening)}/transactions?${vragen}`);
+    const pagina = await bijRekening(omgeving, sessie, rekening, `/transactions?${vragen}`);
 
     for (const t of pagina?.transactions || []) {
       const net = netjes(t);
