@@ -1,0 +1,3 @@
+# Goals and backups are personal. They never belong in a public repository.
+goals-*.json
+*backup*.json
