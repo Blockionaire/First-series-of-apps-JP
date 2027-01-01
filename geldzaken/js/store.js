@@ -46,6 +46,7 @@ export const state = {
     personen: [],                // wie er meedoen, voor het verdelen van uitgaven
     /* Meelezen met de boodschappenapp: {aan, potje}. Zie koppeling.js. */
     koppeling: { aan: false, potje: "" },
+    meldingenUit: [],            // welke waarschuwingen je op dit apparaat niet wilt zien
     ingericht: false,            // is de eerste keer instellen gedaan?
     bijgewerkt: 0,
   },

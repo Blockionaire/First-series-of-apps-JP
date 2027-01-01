@@ -13,7 +13,8 @@
 import { esc, geld, procent, maandLabel, maandNu, maandPlus, ring, voortgang } from "../util.js";
 import { state, zetInstelling, meld, Sync, Koppeling } from "../store.js";
 import { verdeling, POTSOORTEN, maandOverzicht, externeUitgaven,
-         externeMaanden, doelenMetStand, heeftSubpotjes, subpotjesVan } from "../bereken.js";
+         externeMaanden, doelenMetStand, heeftSubpotjes, subpotjesVan,
+         vermogen, signaalAan } from "../bereken.js";
 import { maandkiezer, koppelMaandkiezer, leeg, signaalHtml } from "./onderdelen.js";
 import * as Bank from "../bank.js";
 import { ga } from "../app.js";
@@ -60,7 +61,7 @@ export function html() {
      afslag hieronder. Ook op een lege maand of een scherm dat nog
      uitlegt hoe de app werkt: dat jij nog niets hebt ingericht zegt
      niets over wat er bij je bank klaarstaat. */
-  const bankbericht = Bank.signaal();
+  const bankbericht = signaalAan(state, "bank") ? Bank.signaal() : null;
   const berichten = [Sync.signaal(), bankbericht].filter(Boolean);
   const bericht = berichten.length
     ? `<div style="margin-bottom:14px">${berichten.map(signaalHtml).join("")}</div>` : "";
@@ -465,7 +466,9 @@ function meerBlok() {
         <span class="rij__icoon">🏦</span>
         <span class="rij__midden">
           <span class="rij__titel">Rekeningen en vermogen</span>
-          <span class="rij__sub">${state.rekeningen.length ? `${state.rekeningen.length} rekeningen` : "Wat staat er waar"}</span>
+          <span class="rij__sub">${state.rekeningen.length
+            ? `${state.rekeningen.length} ${state.rekeningen.length === 1 ? "rekening" : "rekeningen"} · samen ${geld(vermogen(state))}`
+            : "Zet erin wat er nu op je rekeningen staat"}</span>
         </span>
         <span class="rij__rechts dof">›</span>
       </a>

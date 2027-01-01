@@ -18,6 +18,7 @@ import * as Bank from "../bank.js";
 import { perCategorie, externeUitgaven, externeMaanden } from "../bereken.js";
 import { ICONEN, KLEUREN } from "../data/standaard.js";
 import { potjeOpties } from "./onderdelen.js";
+import { SIGNAALGROEPEN, signaalAan } from "../bereken.js";
 import { ga, terug, eisBewerkrecht, pasThemaToe, merkVan } from "../app.js";
 
 export const terugknop = true;
@@ -47,7 +48,8 @@ export function html(params) {
             <span class="chip">${esc(p)}<button data-wis-persoon="${esc(p)}" aria-label="Verwijderen">✕</button></span>`).join("")}
           <button class="chip" data-nieuw-persoon>＋ Toevoegen</button>
         </div>
-        <div class="veld__hint">Met meerdere personen kun je bij elke boeking aangeven van wie hij was.</div>
+        <div class="veld__hint">Met meerdere personen kun je bij elke boeking aangeven van wie hij was.
+          Dit zijn alleen namen. Iemand op zijn eigen telefoon laten meedoen doe je hieronder, bij Samen bijhouden.</div>
       </div>
     </div>
 
@@ -106,6 +108,23 @@ export function html(params) {
           <span class="schakelaar__spoor"></span>
         </label>
       </div>
+    </div>
+
+    <div class="kaart" id="meldingsoorten">
+      <div class="kaart__kop"><h2>Waarschuwingen</h2></div>
+      <p class="veld__hint" style="margin:0 0 4px">Wat mag er op je startscherm verschijnen? Dit geldt alleen voor dit apparaat.</p>
+      ${Object.entries(SIGNAALGROEPEN).map(([id, g]) => `
+        <div class="schakelrij">
+          <span class="schakelrij__tekst">
+            <span class="schakelrij__titel">${esc(g.titel)}</span>
+            <span class="schakelrij__uitleg">${esc(g.uitleg)}</span>
+          </span>
+          <label class="schakelaar">
+            <input type="checkbox" data-melding="${id}" aria-label="${esc(g.titel)}" ${signaalAan(state, id) ? "checked" : ""}>
+            <span class="schakelaar__spoor"></span>
+          </label>
+        </div>`).join("")}
+      <div class="veld__hint" style="margin-top:8px">Berichten over de toegang tot je huishouden en de beveiliging van je bankkoppeling blijven altijd zichtbaar.</div>
     </div>
 
     <div class="sectiekop"><h2>Indeling</h2></div>
@@ -728,6 +747,11 @@ export function koppel(wortel, params) {
 
   wortel.addEventListener("change", e => {
     if (e.target.matches("[data-privacy]")) zetInstelling({ privacy: e.target.checked });
+    if (e.target.matches("[data-melding]")) {
+      const uit = new Set(state.instellingen.meldingenUit || []);
+      if (e.target.checked) uit.delete(e.target.dataset.melding); else uit.add(e.target.dataset.melding);
+      zetInstelling({ meldingenUit: [...uit] });
+    }
     if (e.target.matches("[data-koppeling]")) zetKoppeling({ aan: e.target.checked });
     if (e.target.id === "koppelpot") zetKoppeling({ potje: e.target.value });
     if (e.target.matches("[data-potjes]")) zetInstelling({ potjesAutomatisch: e.target.checked });
@@ -794,7 +818,7 @@ export function koppel(wortel, params) {
        daarin herkent. Zonder dat blijft "de klik komt aan maar er
        gebeurt niets" een raadsel: je ziet niet of de herkenning faalt
        of het werk erachter. */
-    const herkend = ["data-modus", "data-thema", "data-nieuw-persoon", "data-bijwerken",
+    const herkend = ["data-modus", "data-nieuw-persoon", "data-bijwerken",
                      "data-bank-proef", "data-bank-koppel", "data-bank-rekening",
                      "data-code-plak", "data-spoor-wis", "data-wis-alles"]
       .filter(a => e.target.closest(`[${a}]`));
@@ -806,7 +830,10 @@ export function koppel(wortel, params) {
 
     if (e.target.closest("[data-bijwerken]")) return bijwerken();
 
-    const thema = e.target.closest("[data-thema]");
+    /* Alleen de knop zelf. Het gekozen thema staat óók als data-thema op
+       <html>, en daar zit elke knop in: zonder "button" slokte dit alles
+       wat hieronder staat op zodra je Licht of Donker had gekozen. */
+    const thema = e.target.closest("button[data-thema]");
     if (thema) {
       await zetInstelling({ thema: thema.dataset.thema });
       pasThemaToe(thema.dataset.thema);

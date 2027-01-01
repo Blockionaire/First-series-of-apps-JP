@@ -1187,6 +1187,15 @@ hr.scheiding { border: 0; border-top: 1px solid var(--rand-zacht); margin: 18px 
 button.signaal { width: 100%; text-align: left; font: inherit; color: inherit; }
 
 /* Welke bankrekening erop uitkomt, en of het saldo klopt met de bank. */
+.saldoveld { display: flex; gap: 8px; }
+.saldoveld input { flex: 1; min-width: 0; }
+.saldoveld .knop { flex: none; padding-inline: 14px; }
+/* Het saldo zelf is de knop om het aan te passen. */
+.saldoknop { background: none; border: 0; padding: 6px 0 6px 10px; color: inherit; font: inherit; text-align: right; cursor: pointer; }
+.saldoknop__actie { display: block; font-size: .72rem; font-weight: 600; color: var(--accent); margin-top: 2px; }
+.saldorij { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: .92rem; }
+.saldorij__naam { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.saldorij--totaal { border-top: 1px solid var(--rand-zacht); margin-top: 5px; padding-top: 10px; font-weight: 700; }
 .rekbank { display: block; margin-top: 2px; }
 .rekbank__goed { color: var(--goed); font-weight: 600; margin-left: 4px; }
 .rekbank__mis  { color: var(--let-op); font-weight: 600; margin-left: 4px; }

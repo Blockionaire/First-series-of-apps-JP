@@ -364,7 +364,7 @@ const HERKENNERS = [
     doe: () => {
       const v = verdeling(state, state.maand);
       const a = potAnalyse(state, state.maand);
-      const sig = signalen(state, state.maand);
+      const sig = signalen(state, state.maand, { alles: true });
       const kop = sig.length
         ? sig[0].titel + ". " + sig[0].tekst
         : `Je verdeelt ${geld(v.verdeeld)} van ${geld(v.inkomen)}, en je zit overal binnen je budget.`;

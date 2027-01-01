@@ -3,9 +3,9 @@
    =====================================================================
    Wat staat er waar, en hoe ontwikkelt dat zich? Het saldo van een
    rekening rekent de app uit: beginsaldo plus alles wat erop en eraf
-   ging. Klopt dat niet meer met je bank, dan zet je het hier met één
-   knop weer gelijk — dat verschil wordt een correctieboeking, zodat je
-   later kunt terugzien wanneer dat gebeurde.
+   ging. Klopt dat niet, dan tik je op het bedrag en vul je in wat er
+   echt staat. Het verschil gaat in het startbedrag, of wordt een
+   correctieboeking als je wilt terugzien dat er iets gemist was.
 
    Lees je je bank uit, dan staat hier ook welke bankrekening op welke
    rekening uitkomt, en wat de bank zelf als saldo noemt. Zo zie je in
@@ -147,10 +147,10 @@ export function html() {
             </span>
             ${bankRegel(r)}
           </span>
-          <span class="rij__rechts">
+          <button class="rij__rechts saldoknop" data-bijwerken="${esc(r.id)}" aria-label="Saldo van ${esc(r.naam)} aanpassen">
             <span class="rij__bedrag ${r.saldo < 0 ? "af" : ""}">${geld(r.saldo)}</span>
-          </span>
-          <button class="icoonknop" data-bijwerken="${esc(r.id)}" aria-label="Saldo bijwerken">🔄</button>
+            <span class="saldoknop__actie">aanpassen</span>
+          </button>
         </div>`).join("")}
     </div>
 
@@ -159,11 +159,11 @@ export function html() {
 
     <p class="veld__hint" style="margin-top:14px">
       ${metBank
-        ? "🔗 laat zien welke bankrekening op welke rekening uitkomt. Tik op een rekening om dat te veranderen. "
-          + "Wijkt het saldo af van wat je bank zegt, dan mist er meestal nog een boeking — haal eerst op en kijk na. "
-          + "Klopt het daarna nog niet, dan zet 🔄 het gelijk met een correctieboeking."
-        : "Met 🔄 zet je het saldo gelijk met je bank. Het verschil wordt een correctieboeking, "
-          + "zodat je later ziet wanneer en hoeveel er is bijgesteld."}
+        ? "🔗 laat zien welke bankrekening op welke rekening uitkomt. Tik op een rekening om dat of het startbedrag te veranderen. "
+          + "Wijkt het saldo af van wat je bank zegt, dan mist er vaak nog een boeking: haal eerst op en kijk na. "
+          + "Klopt het daarna nog niet, tik dan op het bedrag."
+        : "Klopt een saldo niet? Tik op het bedrag en vul in wat er echt staat. "
+          + "Het startbedrag verander je door op de rekening zelf te tikken."}
     </p>`;
 }
 
@@ -353,6 +353,28 @@ async function zetVerhuizingenRecht() {
     : "Niets veranderd; deze vragen we niet opnieuw.", "goed");
 }
 
+/* Optellen met kommagetallen laat kruimels achter; een saldo hoort op
+   hele centen uit te komen. */
+const centen = b => Math.round(b * 100) / 100;
+
+/* Het cijfertoetsenbord van een iPhone heeft geen minteken. Sta je rood,
+   dan moet je dat toch kunnen invullen: vandaar de knop ervoor. */
+const saldoVeld = (id, waarde) => `
+  <div class="saldoveld">
+    <button type="button" class="knop" data-plusmin="${id}" aria-label="Plus of min">＋/−</button>
+    <input type="text" id="${id}" inputmode="decimal" value="${String(centen(Number(waarde) || 0)).replace(".", ",")}">
+  </div>`;
+
+function koppelPlusMin(laag) {
+  laag.addEventListener("click", e => {
+    const knop = e.target.closest("[data-plusmin]");
+    if (!knop) return;
+    const veld = laag.querySelector("#" + knop.dataset.plusmin);
+    veld.value = /^\s*[-−]/.test(veld.value) ? veld.value.replace(/^\s*[-−]\s*/, "") : "-" + veld.value.trim();
+    veld.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
 /* ---------------------------------------------------------------
    Saldo gelijkzetten met de bank
    --------------------------------------------------------------- */
@@ -363,7 +385,7 @@ async function werkSaldoBij(rekening) {
   const stand = Bank.bankSaldoVan(rekening.id);
   const voorstel = stand ? stand.bedrag : berekend;
 
-  const nieuw = await dialoog({
+  const uitkomst = await dialoog({
     titel: `Saldo van ${rekening.naam}`,
     inhoud: `
       <p class="dialoog__vraag">Volgens de app staat er <strong>${geld(berekend)}</strong>.
@@ -372,7 +394,19 @@ async function werkSaldoBij(rekening) {
         een correctie maakt het saldo goed, maar zegt niet wáár het geld heen ging.</p>` : ""}
       <div class="veld">
         <label for="wsaldo">Werkelijk saldo</label>
-        <input type="text" id="wsaldo" inputmode="decimal" value="${String(voorstel).replace(".", ",")}">
+        ${saldoVeld("wsaldo", voorstel)}
+      </div>
+      <div>
+        <span class="veld__label">Waar laten we het verschil?</span>
+        ${[["start", "In het startbedrag", "Er komt geen boeking bij en je inkomsten en uitgaven blijven gelijk. Meestal wat je wilt."],
+           ["boeking", "Als correctie van vandaag", "Telt mee als inkomst of uitgave. Kies dit als er onderweg iets gemist is."]].map(([id, t, u], i) => `
+          <label class="schakelrij" style="cursor:pointer">
+            <span class="schakelrij__tekst">
+              <span class="schakelrij__titel">${t}</span>
+              <span class="schakelrij__uitleg">${u}</span>
+            </span>
+            <input type="radio" name="whoe" value="${id}" ${i ? "" : "checked"} style="width:22px;height:22px;flex:none;accent-color:var(--accent)">
+          </label>`).join("")}
       </div>`,
     knoppen: [
       { label: "Annuleren", waarde: null },
@@ -380,16 +414,28 @@ async function werkSaldoBij(rekening) {
         label: "Gelijkzetten", soort: "primair",
         waardeUit: laag => {
           const waarde = leesBedrag(laag.querySelector("#wsaldo").value);
-          return waarde == null ? undefined : waarde;
+          if (waarde == null) { melding("Vul een bedrag in.", "fout"); return undefined; }
+          return { bedrag: waarde, hoe: laag.querySelector("input[name=whoe]:checked")?.value };
         },
       },
     ],
-    opOpenen: laag => laag.querySelector("#wsaldo")?.select(),
+    opOpenen: laag => { koppelPlusMin(laag); laag.querySelector("#wsaldo")?.select(); },
   });
 
-  if (nieuw == null) return;
-  const verschil = nieuw - berekend;
+  if (!uitkomst) return;
+  const nieuw = uitkomst.bedrag;
+  /* Terwijl je typte kan er een boeking zijn bijgekomen, van de bank of
+     van een huisgenoot. Dus opnieuw kijken wat er nu staat. */
+  const actueel = state.rekeningen.find(r => r.id === rekening.id);
+  if (!actueel) return melding("Deze rekening is intussen verwijderd.", "fout");
+  const verschil = centen(nieuw - rekeningSaldo(state, rekening.id));
   if (Math.abs(verschil) < 0.005) return melding("Het klopt al.", "goed");
+
+  if (uitkomst.hoe !== "boeking") {
+    const beginsaldo = centen((Number(actueel.beginsaldo) || 0) + verschil);
+    await bewaarRekening({ ...actueel, beginsaldo });
+    return melding(`Saldo staat op ${geld(nieuw)}. Het startbedrag is nu ${geld(beginsaldo)}.`, "goed");
+  }
 
   await bewaarTransactie(legeTransactie({
     datum: vandaagISO(),
@@ -419,18 +465,19 @@ async function bewerkRekening(bestaand) {
         <label for="rnaam">Naam</label>
         <input type="text" id="rnaam" value="${esc(r.naam)}" placeholder="Betaalrekening, spaarpot…">
       </div>
-      <div class="veldrij">
-        <div class="veld">
-          <label for="rsoort">Soort</label>
-          <select id="rsoort">
-            ${Object.entries(SOORTEN_REKENING).map(([id, s]) =>
-              `<option value="${id}" ${r.soort === id ? "selected" : ""}>${esc(s.icoon)} ${esc(s.label)}</option>`).join("")}
-          </select>
-        </div>
-        <div class="veld">
-          <label for="rbegin">Beginsaldo</label>
-          <input type="text" id="rbegin" inputmode="decimal" value="${String(r.beginsaldo ?? 0).replace(".", ",")}">
-        </div>
+      <div class="veld">
+        <label for="rsoort">Soort</label>
+        <select id="rsoort">
+          ${Object.entries(SOORTEN_REKENING).map(([id, s]) =>
+            `<option value="${id}" ${r.soort === id ? "selected" : ""}>${esc(s.icoon)} ${esc(s.label)}</option>`).join("")}
+        </select>
+      </div>
+      <div class="veld">
+        <label for="rbegin">${nieuw ? "Wat staat er nu op?" : "Startbedrag"}</label>
+        ${saldoVeld("rbegin", r.beginsaldo)}
+        <div class="veld__hint" id="rstand">${nieuw
+          ? "Hier rekent de app mee verder. Lees je daarna oudere boekingen in, dan kun je het saldo met één tik weer gelijkzetten."
+          : ""}</div>
       </div>
       <div class="veld">
         <label for="riban">IBAN of omschrijving</label>
@@ -505,6 +552,19 @@ async function bewerkRekening(bestaand) {
       },
     ],
     opOpenen: (laag, sluit) => {
+      koppelPlusMin(laag);
+      /* Laten zien wat het startbedrag met je saldo doet, terwijl je typt. */
+      if (!nieuw) {
+        const bewegingen = centen(rekeningSaldo(state, r.id) - (Number(r.beginsaldo) || 0));
+        const veld = laag.querySelector("#rbegin"), stand = laag.querySelector("#rstand");
+        const toon = () => {
+          const begin = leesBedrag(veld.value) || 0;
+          stand.innerHTML = `Wat er al op stond toen je begon. Met ${geld(bewegingen, { teken: true })} aan boekingen is je saldo nu <strong>${geld(centen(begin + bewegingen))}</strong>.`;
+        };
+        veld.addEventListener("input", toon);
+        toon();
+      }
+
       laag.querySelector("#rbank")?.addEventListener("click", e => {
         const knop = e.target.closest("[data-bankkies]");
         if (!knop) return;

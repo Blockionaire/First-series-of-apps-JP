@@ -9,8 +9,8 @@
 import { esc, geld, getal, procent, maandLabel, maandNu, maandPlus,
          datumNL, voortgang, ring, melding, dialoog, relatieveDatum } from "../util.js";
 import { state, zetInstelling, boekVasteLast, meld, Sync } from "../store.js";
-import { maandOverzicht, signalen, aankomend, budgetten, perCategorie,
-         potjesMetSaldo, doelenMetStand, vermogen, gemiddelden } from "../bereken.js";
+import { maandOverzicht, signalen, signaalAan, aankomend, budgetten, perCategorie,
+         potjesMetSaldo, doelenMetStand, vermogen, rekeningenMetSaldo, gemiddelden } from "../bereken.js";
 import { maandkiezer, koppelMaandkiezer, signaalHtml, transactieRij,
          leeg, potKaart } from "./onderdelen.js";
 import { ga, eisBewerkrecht } from "../app.js";
@@ -50,7 +50,7 @@ export function html() {
   const o = maandOverzicht(state, maand);
   /* Het bankbericht voorop: dat vraagt iets van je en de rest beschrijft
      alleen hoe het ervoor staat. */
-  const lijst = [Sync.signaal(), Bank.signaal(), ...signalen(state, maand)].filter(Boolean);
+  const lijst = [Sync.signaal(), signaalAan(state, "bank") && Bank.signaal(), ...signalen(state, maand)].filter(Boolean);
 
   return `
     <div style="display:flex;justify-content:center;margin-bottom:14px">
@@ -307,19 +307,33 @@ function laatsteBoekingen(o) {
 
 /* ----------------------------- Vermogen ----------------------------- */
 function vermogenBlok() {
-  if (!state.rekeningen.length) return "";
-  const totaal = vermogen(state);
+  if (!state.rekeningen.length) {
+    return `
+      <div class="sectiekop"><h2>Rekeningen</h2></div>
+      <a class="rij" href="#/rekeningen">
+        <span class="rij__icoon">🏦</span>
+        <span class="rij__midden">
+          <span class="rij__titel">Je rekeningen erin zetten</span>
+          <span class="rij__sub">Met wat er nu op staat, dan zie je hier je saldo</span>
+        </span>
+        <span class="rij__rechts dof">›</span>
+      </a>`;
+  }
   return `
     <div class="sectiekop">
-      <h2>Vermogen</h2>
-      <a class="sectiekop__actie" href="#/rekeningen">Rekeningen</a>
+      <h2>Rekeningen</h2>
+      <a class="sectiekop__actie" href="#/rekeningen">Bekijken of aanpassen</a>
     </div>
-    <a class="kaart kaart--knop" href="#/rekeningen" style="display:flex;justify-content:space-between;align-items:center;gap:12px;text-decoration:none;color:inherit">
-      <span>
-        <span class="dof" style="font-size:.78rem;font-weight:600">Alles bij elkaar</span>
-        <span style="display:block;font-size:1.5rem;font-weight:700;letter-spacing:-.02em" class="bedrag">${geld(totaal)}</span>
+    <a class="kaart kaart--knop" href="#/rekeningen" style="display:block;text-decoration:none;color:inherit">
+      ${rekeningenMetSaldo(state).map(r => `
+        <span class="saldorij">
+          <span class="saldorij__naam">${esc(r.naam)}</span>
+          <span class="bedrag ${r.saldo < 0 ? "af" : ""}">${geld(r.saldo)}</span>
+        </span>`).join("")}
+      <span class="saldorij saldorij--totaal">
+        <span class="saldorij__naam">Vermogen</span>
+        <span class="bedrag">${geld(vermogen(state))}</span>
       </span>
-      <span class="dof">›</span>
     </a>`;
 }
 

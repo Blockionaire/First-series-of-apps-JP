@@ -78,7 +78,7 @@ export function procent(deel, geheel, decimalen = 0) {
 /* Invoer als "12,50", "€ 1.234,56" of "1234.56" wordt een getal. */
 export function leesBedrag(tekst) {
   if (typeof tekst === "number") return isFinite(tekst) ? tekst : null;
-  let s = String(tekst || "").trim().replace(/[€\s]/g, "");
+  let s = String(tekst || "").trim().replace(/[€\s]/g, "").replace(/−/g, "-");
   if (!s) return null;
   const komma = s.lastIndexOf(",");
   const punt = s.lastIndexOf(".");

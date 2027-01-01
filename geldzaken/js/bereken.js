@@ -807,12 +807,25 @@ export function aankomend(state, dagen = 14) {
    Korte, concrete opmerkingen. Alleen tonen wat je nú kunt gebruiken —
    een scherm vol waarschuwingen leest niemand meer.
    --------------------------------------------------------------- */
-export function signalen(state, maand) {
+/* Welke soorten er zijn. Elke soort is in de instellingen uit te zetten;
+   wie hem daar uitzet wil hem niet zien, ook niet als hij gelijk heeft. */
+export const SIGNAALGROEPEN = {
+  tekort:  { titel: "Tekort of een dure maand", uitleg: "Als je met dit tempo niet uitkomt, of meer uitgeeft dan normaal." },
+  budget:  { titel: "Budgetten en potjes", uitleg: "Als een budget bijna of helemaal op is, of een potje rood staat." },
+  vast:    { titel: "Openstaande vaste lasten", uitleg: "Als een vaste last had moeten zijn afgeschreven." },
+  bank:    { titel: "Boekingen ophalen", uitleg: "Als er boekingen klaarstaan, of als je lang niets hebt opgehaald." },
+};
+
+export const signaalAan = (state, groep) =>
+  !groep || !(state.instellingen?.meldingenUit || []).includes(groep);
+
+export function signalen(state, maand, { alles = false } = {}) {
   const uit = [];
   const o = maandOverzicht(state, maand);
 
   if (o.isDezeMaand && o.prognoseSaldo < 0) {
     uit.push({
+      groep: "tekort",
       soort: "let-op",
       icoon: "⚠️",
       titel: "Je komt deze maand tekort",
@@ -823,6 +836,7 @@ export function signalen(state, maand) {
   const telaat = aankomend(state, 0).filter(p => p.telaat && p.soort !== "inkomst");
   if (telaat.length) {
     uit.push({
+      groep: "vast",
       soort: "fout",
       icoon: "⏰",
       titel: telaat.length === 1 ? "Eén vaste last staat nog open" : `${telaat.length} vaste lasten staan nog open`,
@@ -833,12 +847,14 @@ export function signalen(state, maand) {
   for (const b of budgetten(state, maand)) {
     if (b.deel > 1) {
       uit.push({
+        groep: "budget",
         soort: "fout", icoon: b.icoon,
         titel: `${b.naam} is over het budget`,
         tekst: `${Math.round(b.gebruikt)} van ${Math.round(b.budget)} euro.`,
       });
     } else if (b.deel >= 0.85 && o.isDezeMaand) {
       uit.push({
+        groep: "budget",
         soort: "let-op", icoon: b.icoon,
         titel: `${b.naam} is bijna op`,
         tekst: `Nog ${Math.round(b.over)} euro over deze maand.`,
@@ -849,6 +865,7 @@ export function signalen(state, maand) {
   const negatief = potjesMetSaldo(state).filter(p => p.saldo < 0);
   if (negatief.length) {
     uit.push({
+      groep: "budget",
       soort: "let-op", icoon: "🫗",
       titel: negatief.length === 1 ? `Potje ${negatief[0].naam} staat rood` : `${negatief.length} potjes staan rood`,
       tekst: "Er is meer uit gehaald dan erin zat.",
@@ -858,13 +875,14 @@ export function signalen(state, maand) {
   const gem = gemiddelden(state, 6);
   if (gem.maanden >= 3 && o.isDezeMaand && o.variabelTotaal > gem.uit * 1.25 && o.variabelTotaal > 100) {
     uit.push({
+      groep: "tekort",
       soort: "info", icoon: "📈",
       titel: "Duurdere maand dan normaal",
       tekst: `Je gaf tot nu toe ${Math.round(o.variabelTotaal)} euro los uit, gemiddeld is dat ${Math.round(gem.uit)}.`,
     });
   }
 
-  return uit.slice(0, 4);
+  return uit.filter(x => alles || signaalAan(state, x.groep)).slice(0, 4);
 }
 
 /* ---------------------------------------------------------------

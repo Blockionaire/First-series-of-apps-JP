@@ -108,7 +108,10 @@ erbij:
   in cijfers mee, geen losse boekingen. Zie [`bank/README.md`](bank/README.md).
 - **Spaardoelen** met streefbedrag en datum: wat moet er per maand bij, en lig je
   op schema?
-- **Rekeningen en vermogen**, met saldo gelijkzetten met je bank.
+- **Rekeningen en vermogen** — bij elke rekening vul je in wat er al op stond. Klopt een
+  saldo niet, tik dan op het bedrag: het verschil gaat in het startbedrag, of wordt een
+  correctieboeking als je dat liever terugziet.
+- **Waarschuwingen per soort uit te zetten** onder ⚙️, voor elk apparaat apart.
 - **Privacyknop**: één tik en alle bedragen worden ••••.
 - Meerdere personen, back-up als één bestand, CSV-export.
 - Werkt volledig offline en is te installeren op je beginscherm.
