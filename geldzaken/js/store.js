@@ -100,15 +100,15 @@ export function nieuweId() {
 
 const nu = () => Date.now();
 
-/* Mag ik hier iets wijzigen? Zonder cloud altijd; met cloud alleen als
-   de beheerder je bewerkrechten heeft gegeven. */
-export function magBewerken() {
-  if (!Sync.sync.beschikbaar) return true;
-  if (!Sync.sync.actief) return false;
-  return ["beheerder", "bewerker"].includes(Sync.sync.lid?.rol);
-}
+/* De tijd die bij een wijziging hoort. Altijd later dan wat er stond,
+   ook als de klok van een huisgenoot voorloopt: wie iets aanpast dat hij
+   voor zich ziet, hoort daarvan te winnen. */
+const stempel = (collectie, r, vorig = r) =>
+  Math.max(nu(), (vorig?.bijgewerkt || 0) + 1, Sync.grafTijd(collectie, r.id) + 1);
 
-export const isBeheerder = () => !Sync.sync.beschikbaar || Sync.sync.beheerder;
+/* Mag ik hier iets wijzigen? Zonder huishouden altijd; erin alleen als
+   de beheerder je bewerkrechten heeft gegeven. */
+export const magBewerken = () => Sync.magBewerken();
 
 /* Draait de app op hoofdlijnen of houd je alles bij? */
 export const eenvoudig = () => (state.instellingen.modus || "eenvoudig") === "eenvoudig";
@@ -139,11 +139,7 @@ export async function start() {
   state.geladen = true;
   meld();
 
-  Sync.startFirebase({
-    onRemote: verwerkRemote,
-    onStatus: meld,
-    onToegang: opToegangVeranderd,
-  });
+  await Sync.start({ meld, alleSleutels, haalRecord, tijdVan, heeftEigenGegevens, neemHuishoudenOver, verwerkRemote });
 
   stemKoppelingAf();
 }
@@ -179,89 +175,109 @@ export async function zetKoppeling(velden) {
 }
 
 async function zetStandaardCategorieen() {
-  const nieuw = CATEGORIEEN.map(c => ({ ...c, budget: c.budget ?? null, bijgewerkt: nu() }));
+  const nieuw = CATEGORIEEN.map(c => ({ ...c, budget: c.budget ?? null, bijgewerkt: stempel("categorieen", c) }));
   state.categorieen = nieuw;
   if (opslagWerkt) await dbZetVeel("categorieen", nieuw);
+  for (const c of nieuw) Sync.zetRemote("categorieen", c);
 }
 
 /* ---------------------------------------------------------------
-   Wat er uit de cloud komt
+   Delen met je huishouden
+   ---------------------------------------------------------------
+   sync.js weet hoe iets op slot gaat en verstuurd wordt, maar niet wat
+   een potje of een boeking is. Deze functies zijn de brug ertussen.
    --------------------------------------------------------------- */
-async function verwerkRemote(collectie, records) {
-  if (collectie === "instellingen") {
-    const remote = records.find(r => r.id === "app");
-    if (remote && (remote.bijgewerkt || 0) > (state.instellingen.bijgewerkt || 0)) {
-      state.instellingen = { ...state.instellingen, ...remote };
-      if (opslagWerkt) await dbZet("instellingen", state.instellingen);
-      stemKoppelingAf();
-      meld();
-    }
-    return;
+
+/* Wat van het huishouden is. De rest van de instellingen — donker of
+   licht, bedragen verbergen, op hoofdlijnen of alles — is van de
+   telefoon. Zette je hem in de trein op verbergen, dan hoort dat niet
+   ook thuis op de bank te gebeuren. */
+const GEDEELD = ["huisNaam", "valuta", "potjesAutomatisch", "personen", "koppeling"];
+const kies = (bron, velden) =>
+  Object.fromEntries(velden.filter(v => bron?.[v] !== undefined).map(v => [v, bron[v]]));
+
+function alleSleutels() {
+  const uit = ["instellingen/app"];
+  for (const c of COLLECTIES) for (const r of state[c]) uit.push(c + "/" + r.id);
+  return uit;
+}
+
+function haalRecord(collectie, id) {
+  /* `modus` gaat mee als voorzet voor wie er nieuw bij komt. */
+  if (collectie === "instellingen") return { id, ...kies(state.instellingen, [...GEDEELD, "modus"]) };
+  return state[collectie]?.find(r => r.id === id) || null;
+}
+
+function tijdVan(collectie, id) {
+  if (collectie === "instellingen") return state.instellingen.samenBijgewerkt || 0;
+  const r = state[collectie]?.find(x => x.id === id);
+  return r ? r.bijgewerkt || 0 : null;
+}
+
+const heeftEigenGegevens = () =>
+  ["transacties", "terugkerend", "potjes", "doelen", "rekeningen"].some(c => state[c].length);
+
+/* Alleen wat we kennen, en met het nummer dat op het vakje stond. */
+const bruikbaar = s => s && typeof s.id === "string" && s.id
+  && (COLLECTIES.includes(s.c) || (s.c === "instellingen" && s.id === "app" && s.r));
+
+async function neemInstellingenOver(s, ookModus = false) {
+  state.instellingen = {
+    ...state.instellingen,
+    ...kies(s.r, ookModus ? [...GEDEELD, "modus"] : GEDEELD),
+    samenBijgewerkt: s.t || 0,
+    ingericht: true,
+  };
+  if (opslagWerkt) await dbZet("instellingen", state.instellingen);
+  stemKoppelingAf();
+}
+
+/* Wat een huisgenoot veranderde. sync.js heeft al gekeken of het nieuwer
+   is dan wat hier staat. */
+async function verwerkRemote(stukken) {
+  const per = new Map();
+  for (const s of stukken.filter(bruikbaar)) {
+    if (s.c === "instellingen") { await neemInstellingenOver(s); continue; }
+    if (!per.has(s.c)) per.set(s.c, []);
+    per.get(s.c).push(s);
   }
-  if (!COLLECTIES.includes(collectie)) return;
-
-  const lokaal = new Map(state[collectie].map(r => [r.id, r]));
-  const teBewaren = [];
-  const teWissen = [];
-  let veranderd = false;
-
-  for (const remote of records) {
-    const hier = lokaal.get(remote.id);
-
-    if (remote.verwijderd) {
-      if (hier) { lokaal.delete(remote.id); teWissen.push(remote.id); veranderd = true; }
-      continue;
+  for (const [c, lijst] of per) {
+    const alles = new Map(state[c].map(r => [r.id, r]));
+    const zet = [], weg = [];
+    for (const s of lijst) {
+      if (s.r) { const r = { ...s.r, id: s.id, bijgewerkt: s.t || 0 }; alles.set(s.id, r); zet.push(r); }
+      else { alles.delete(s.id); weg.push(s.id); }
     }
-    if (!hier || (remote.bijgewerkt || 0) > (hier.bijgewerkt || 0)) {
-      lokaal.set(remote.id, remote);
-      teBewaren.push(remote);
-      veranderd = true;
-    }
-  }
-
-  if (!veranderd) return;
-
-  state[collectie] = [...lokaal.values()];
-  if (opslagWerkt) {
-    await dbZetVeel(collectie, teBewaren);
-    await dbWisVeel(collectie, teWissen);
+    state[c] = [...alles.values()];
+    if (opslagWerkt) { await dbZetVeel(c, zet); await dbWisVeel(c, weg); }
   }
   meld();
 }
 
-/* Zodra je toegang krijgt: staat de cloud nog leeg en heb jij hier al
-   maanden bijgehouden, dan mag alles in één keer omhoog. Staat er al
-   iets, dan blijven we ervan af — dan vraagt het instellingenscherm
-   erom. Zo overschrijft een nieuw lid nooit de boekhouding. */
-let duwGeprobeerd = false;
-
-async function opToegangVeranderd() {
+/* Voor het eerst binnen in een huishouden. Bij dezelfde naam gaat het
+   huishouden voor: anders zouden de standaardcategorieën van een verse
+   installatie die van jullie overschrijven, want die zijn net nieuwer. */
+async function neemHuishoudenOver(stukken, hoe) {
+  const goed = stukken.filter(bruikbaar);
+  for (const c of COLLECTIES) {
+    const daar = goed.filter(s => s.c === c);
+    const bekend = new Set(daar.map(s => s.id));
+    const eigen = hoe === "samen" ? state[c].filter(r => !bekend.has(r.id)) : [];
+    state[c] = [...daar.filter(s => s.r).map(s => ({ ...s.r, id: s.id, bijgewerkt: s.t || 0 })), ...eigen];
+    if (opslagWerkt) { await dbLeeg(c); await dbZetVeel(c, state[c]); }
+  }
+  const inst = goed.find(s => s.c === "instellingen");
+  if (inst) await neemInstellingenOver(inst, true);
   meld();
-  if (!Sync.sync.actief || duwGeprobeerd || !magBewerken()) return;
-  duwGeprobeerd = true;
-
-  const heeftLokaal = state.transacties.length || state.terugkerend.length || state.potjes.length;
-  if (!heeftLokaal) return;
-
-  try {
-    if (await Sync.cloudIsLeeg()) await duwAllesOmhoog();
-  } catch { /* dan blijft het bij de knop in de instellingen */ }
-}
-
-export async function duwAllesOmhoog() {
-  const alles = {};
-  for (const naam of COLLECTIES) alles[naam] = state[naam];
-  alles.instellingen = [state.instellingen];
-  await Sync.duwAllesOmhoog(alles);
 }
 
 /* ---------------------------------------------------------------
    Schrijven
    --------------------------------------------------------------- */
 async function bewaar(collectie, record) {
-  record.bijgewerkt = nu();
   const lijst = state[collectie];
   const i = lijst.findIndex(r => r.id === record.id);
+  record.bijgewerkt = stempel(collectie, record, lijst[i]);
   if (i >= 0) lijst[i] = record; else lijst.push(record);
 
   meld();
@@ -271,10 +287,11 @@ async function bewaar(collectie, record) {
 }
 
 async function wis(collectie, id) {
+  const laatste = tijdVan(collectie, id) || 0;
   state[collectie] = state[collectie].filter(r => r.id !== id);
   meld();
   if (opslagWerkt) await dbWis(collectie, id);
-  Sync.wisRemote(collectie, id);
+  Sync.wisRemote(collectie, id, laatste);
 }
 
 /* ---------------------------------------------------------------
@@ -286,10 +303,15 @@ async function wis(collectie, id) {
    hertekenen, dan wordt het veld waar je in staat vervangen door een
    nieuw exemplaar, en gaat er een tik of een letter verloren. */
 export async function zetInstelling(velden, { hertekenen = true } = {}) {
+  /* Een kijker mag zijn eigen scherm instellen, maar niet het huishouden. */
+  if (!magBewerken()) velden = Object.fromEntries(Object.entries(velden).filter(([v]) => !GEDEELD.includes(v)));
+  const samen = Object.keys(velden).some(v => GEDEELD.includes(v));
   state.instellingen = { ...state.instellingen, ...velden, bijgewerkt: nu() };
+  if (samen) state.instellingen.samenBijgewerkt =
+    Math.max(nu(), (state.instellingen.samenBijgewerkt || 0) + 1);
   if (hertekenen) meld();
   if (opslagWerkt) await dbZet("instellingen", state.instellingen);
-  Sync.zetRemote("instellingen", state.instellingen);
+  if (samen) Sync.zetRemote("instellingen", { id: "app" });
 }
 
 /* =====================================================================
@@ -355,7 +377,7 @@ export async function bewaarVeelTransacties(lijst) {
     ...t,
     bedrag: Math.abs(Number(t.bedrag) || 0),
     bijgewerkt: nu(),
-  }));
+  })).map(t => ({ ...t, bijgewerkt: stempel("transacties", t) }));
   state.transacties = [...state.transacties, ...klaar];
   meld();
   if (opslagWerkt) await dbZetVeel("transacties", klaar);
@@ -655,7 +677,7 @@ export async function pasRegelsToe({ alleenTellen = false } = {}) {
     }
     if (!Object.keys(velden).length) return t;
 
-    const nieuw = { ...t, ...velden, bijgewerkt: nu() };
+    const nieuw = { ...t, ...velden, bijgewerkt: stempel("transacties", t) };
     gewijzigd.push(nieuw);
     return nieuw;
   });
@@ -699,16 +721,22 @@ export async function herstelBackup(tekst, { vervang = false } = {}) {
   const data = JSON.parse(tekst);
   if (data.app !== "geldzaken") throw new Error("Dit is geen back-up van Geldzaken.");
 
+  /* Wat er al stond, want in een huishouden moet ook bij de anderen weg
+     wat je hier vervangt — en wat je terugzet moet nieuwer zijn. */
+  const stond = new Map(COLLECTIES.map(n => [n, new Map(state[n].map(r => [r.id, r]))]));
   if (vervang) {
     for (const naam of COLLECTIES) {
+      const blijft = new Set((data[naam] || []).map(r => r?.id));
       state[naam] = [];
       if (opslagWerkt) await dbLeeg(naam);
+      for (const [id, r] of stond.get(naam)) if (!blijft.has(id)) Sync.wisRemote(naam, id, r.bijgewerkt);
     }
   }
 
   let aantal = 0;
   for (const naam of COLLECTIES) {
-    const records = (data[naam] || []).filter(r => r && r.id);
+    const records = (data[naam] || []).filter(r => r && r.id)
+      .map(r => ({ ...r, bijgewerkt: stempel(naam, r, stond.get(naam).get(r.id)) }));
     if (!records.length) continue;
     const lokaal = new Map(state[naam].map(r => [r.id, r]));
     for (const r of records) { lokaal.set(r.id, r); aantal++; }
@@ -750,10 +778,10 @@ export function alsCSV(transacties = state.transacties) {
 /* Alles wissen — alleen vanuit de instellingen, met bevestiging. */
 export async function wisAlles() {
   for (const naam of COLLECTIES) {
-    const ids = state[naam].map(r => r.id);
+    const weg = state[naam];
     state[naam] = [];
     if (opslagWerkt) await dbLeeg(naam);
-    for (const id of ids) Sync.wisRemote(naam, id);
+    for (const r of weg) Sync.wisRemote(naam, r.id, r.bijgewerkt);
   }
   await zetStandaardCategorieen();
   meld();

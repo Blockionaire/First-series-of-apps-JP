@@ -5,9 +5,8 @@
    zodra er iets aan de gegevens verandert. Navigeren gaat via het adres
    (#/potjes), zodat de terugknop van de telefoon gewoon werkt.
 
-   Voor het eerste scherm getekend wordt komt de poort langs: is er een
-   account nodig, ben je ingelogd, en heeft de beheerder je toegelaten?
-   Zolang dat niet klopt, komt er geen cijfer in beeld.
+   Inloggen hoeft nergens voor, behalve om samen een huishouden bij te
+   houden. Dat heeft een eigen scherm en houdt de rest nooit tegen.
    ===================================================================== */
 
 
@@ -35,11 +34,10 @@ import * as Doelen      from "./views/doelen.js";
 import * as Rekeningen  from "./views/rekeningen.js";
 import * as Cijfers     from "./views/cijfers.js";
 import * as Instellingen from "./views/instellingen.js";
-import * as Beheer      from "./views/beheer.js";
+import * as Huishouden  from "./views/huishouden.js";
 import * as Importeren  from "./views/importeren.js";
 import * as Regels      from "./views/regels.js";
 import * as Vragen      from "./views/vragen.js";
-import * as Toegang     from "./views/toegang.js";
 
 /* ---------------------------------------------------------------
    De schermen
@@ -61,14 +59,14 @@ const SCHERMEN = {
   rekeningen:   Rekeningen,
   cijfers:      Cijfers,
   instellingen: Instellingen,
-  beheer:       Beheer,
+  huishouden:   Huishouden,
   importeren:   Importeren,
   vragen:       Vragen,
   regels:       Regels,
 };
 
 const TAB_VAN_SCHERM = {
-  start: "start", overzicht: "start", instellingen: "start", beheer: "start",
+  start: "start", overzicht: "start", instellingen: "start", huishouden: "start",
   rekeningen: "start", inkomen: "start",
   maand: "maand", importeren: "maand",
   regels: "start",
@@ -129,7 +127,6 @@ export function terug(standaard = "#/start") {
    --------------------------------------------------------------- */
 let vorigeRoute = "";
 let vorigSchermNaam = null;
-let vorigePoort = null;
 let laatsteHtml = null;      // wat er nu op het scherm staat
 let ronde = 0;               // hoeveelste hertekening dit is
 let vingerNeer = false;      // staat er op dit moment een vinger op het scherm?
@@ -146,25 +143,6 @@ function teken() {
      aankomt — zie `volgAanrakingen`. Zodra de vinger loslaat gebeurt
      dit alsnog. */
   if (vingerNeer) { wachtendeTekening = true; return; }
-
-  /* Eerst de poort: mag deze bezoeker überhaupt naar binnen? */
-  const poort = poortStatus();
-  if (poort) {
-    if (poort !== vorigePoort) {
-      opruimen?.(); opruimen = null;
-      app.innerHTML = Toegang.html(poort);
-      laatsteHtml = null;
-      opruimen = Toegang.koppel(app, poort) || null;
-      vorigePoort = poort;
-      vorigSchermNaam = null;
-      vorigeRoute = "";
-      document.title = "Geldzaken";
-    } else {
-      Toegang.ververs?.(app, poort);
-    }
-    return;
-  }
-  vorigePoort = null;
 
   const { naam, params } = huidigeRoute();
   const scherm = schermVoor(naam);
@@ -269,28 +247,6 @@ function tabbalk(schermNaam) {
 }
 
 /* ---------------------------------------------------------------
-   De poort
-   ---------------------------------------------------------------
-   Geeft terug welk toegangsscherm er moet komen, of null als de app
-   gewoon open mag. Zonder Firebase draait alles lokaal en is er niets
-   af te schermen — dan gaat de poort meteen open.
-   --------------------------------------------------------------- */
-function poortStatus() {
-  if (!Sync.sync.beschikbaar) return null;
-  if (!state.geladen) return null;
-
-  switch (Sync.sync.status) {
-    case "laden":      return "laden";
-    case "uitgelogd":  return "inloggen";
-    case "wacht":      return "wacht";
-    case "geweigerd":  return "geweigerd";
-    case "geblokkeerd":return "geblokkeerd";
-    case "actief":     return null;
-    default:           return "laden";
-  }
-}
-
-/* ---------------------------------------------------------------
    Thema en privacy
    --------------------------------------------------------------- */
 export function pasThemaToe(thema) {
@@ -307,7 +263,7 @@ export function pasThemaToe(thema) {
 /* Een scherm mag hierlangs vragen of er wel geschreven mag worden. */
 export function eisBewerkrecht() {
   if (magBewerken()) return true;
-  melding("Je hebt alleen leesrechten. Vraag de beheerder om te mogen bewerken.", "fout");
+  melding("Je mag in dit huishouden alleen meekijken. Vraag de beheerder om meer rechten.", "fout");
   return false;
 }
 
@@ -425,7 +381,7 @@ function volgAanrakingen() {
 let laatsteInstellingen = "";
 
 async function opstarten() {
-  window.addEventListener("hashchange", teken);
+  window.addEventListener("hashchange", () => { Huishouden.vangUitnodiging(); teken(); });
 
   /* Een scriptfout in een app op je beginscherm is volkomen onzichtbaar:
      er is geen console waar hij in terechtkomt. Wat je ziet is een knop
@@ -462,6 +418,7 @@ async function opstarten() {
      als route leest, en vóór er iets getekend wordt. */
   await Bank.laad();
   const bankTerugkomst = await Bank.verwerkTerugkomst();
+  Huishouden.vangUitnodiging();
 
   const laden = $("#laden");
   if (laden) {

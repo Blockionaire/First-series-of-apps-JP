@@ -62,7 +62,11 @@ await p.evaluate(async () => {
 });
 await p.waitForTimeout(700);
 const lijst = await p.locator("#scherm").textContent();
-check("het potje telt het beginbedrag mee", /850|825/.test(lijst), lijst.slice(0, 200));
+/* Sinds november 2026 komt er elke maand 25 bij, dus het hangt van
+   vandaag af wat er hoort te staan. */
+const dag = new Date();
+const hoort = 800 + 25 * ((dag.getFullYear() - 2026) * 12 + dag.getMonth() - 10 + 1);
+check("het potje telt het beginbedrag mee", lijst.replace(/\./g, "").includes(String(hoort)), `${hoort}? ${lijst.slice(0, 200)}`);
 
 const pot = await p.evaluate(async () => (await import("./js/store.js")).state.potjes.find(x => x.naam === "Buffer").id);
 await p.goto(`http://127.0.0.1:8123/index.html#/potjes/${pot}`, { waitUntil: "networkidle" });

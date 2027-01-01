@@ -1,28 +1,26 @@
 /* =====================================================================
-   GELDZAKEN — beveiligingsregels voor Firestore
+   GELDZAKEN — de beveiliging
    =====================================================================
-   Dit bestand is de échte beveiliging van de app. Alles wat de app zelf
-   controleert is vriendelijkheid richting de gebruiker; wat hier staat
-   draait bij Google en is niet te omzeilen — ook niet door iemand die
-   de app openbreekt of rechtstreeks de database aanroept.
+   Dit is het enige bestand dat er écht toe doet. Alles wat de app in de
+   browser laat zien of verbergt is netjes, maar niet veilig: wie de
+   ontwikkelaarstools opent kan elke controle in JavaScript overslaan.
+   Deze regels draaien bij Google en daar kom je niet langs.
 
    Zo zet je ze aan:
      Firebase Console → Firestore Database → Rules → alles hieronder
-     erin plakken → Publish.
+     erin plakken → Publish. Je hoeft er niets in te veranderen.
 
-   ZET EERST JE EIGEN E-MAILADRES IN beheerderMails() HIERONDER.
-   Zonder dat kan niemand de eerste aanmelding goedkeuren, ook jij niet.
-   Gebruik hetzelfde adres als in firebase-config.js.
+   Wat er staat, in gewone taal:
+     - Een huishouden kent alleen zijn eigen leden. Wie er geen lid van
+       is ziet niets, ook niet dát het bestaat.
+     - Wie de code heeft mag om toegang vragen. Meer niet: pas als een
+       beheerder "actief" zet kom je bij de inhoud.
+     - Een kijker leest, een bewerker en een beheerder schrijven.
+     - Niemand kan zijn eigen status of rol veranderen.
+     - De inhoud zelf is versleuteld. Ook jij, als eigenaar van dit
+       project, ziet in de console alleen onleesbare bytes.
 
-   De afspraak in het kort:
-
-     - Iedereen die inlogt mag één ding aanmaken: een aanvraag voor
-       zichzelf, met status "wacht". Meer niet.
-     - Wie status "actief" heeft mag de cijfers lezen.
-     - Wie daarnaast rol "bewerker" of "beheerder" heeft mag ze wijzigen.
-     - Alleen een beheerder mag de status of rol van een ander zetten.
-     - Niemand kan zichzelf promoveren: bij het bijwerken van je eigen
-       ledendocument moeten status en rol precies blijven wat ze waren.
+   Nagekeken met test/regels.mjs, tegen de echte emulator van Firebase.
    ===================================================================== */
 
 rules_version = '2';
@@ -30,102 +28,114 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    /* ---------------------------------------------------------------
-       De beheerders van het eerste uur
-       ---------------------------------------------------------------
-       Deze adressen zijn altijd beheerder, ook als er nog geen enkel
-       ledendocument bestaat. Zet hier je eigen adres neer. Meerdere mag:
-       return ['jij@voorbeeld.nl', 'partner@voorbeeld.nl'];
-       --------------------------------------------------------------- */
-    function beheerderMails() {
-      return ['jij@voorbeeld.nl'];
-    }
-
     function ingelogd() {
-      return request.auth != null;
+      return request.auth != null && request.auth.token.email != null;
+    }
+    function ben(uid) {
+      return ingelogd() && request.auth.uid == uid;
+    }
+    function huis(hid) {
+      return /databases/$(database)/documents/huishoudens/$(hid);
+    }
+    function lidPad(hid) {
+      return /databases/$(database)/documents/huishoudens/$(hid)/leden/$(request.auth.uid);
+    }
+    function isActief(hid) {
+      return ingelogd() && exists(lidPad(hid)) && get(lidPad(hid)).data.status == 'actief';
+    }
+    function rol(hid) {
+      return get(lidPad(hid)).data.rol;
+    }
+    function magSchrijven(hid) {
+      return isActief(hid) && rol(hid) in ['beheerder', 'bewerker'];
+    }
+    function isBeheerder(hid) {
+      return isActief(hid) && rol(hid) == 'beheerder';
     }
 
-    function mijnMail() {
-      return ingelogd() && request.auth.token.email != null
-        ? request.auth.token.email.lower()
-        : '';
+    /* Op een ander apparaat inloggen: dan weet de app dat je al ergens
+       bij hoort. Alleen jij kunt dit lezen. */
+    match /gebruikers/{uid} {
+      allow get, delete: if ben(uid);
+      allow create, update: if ben(uid)
+        && request.resource.data.keys().hasOnly(['hid'])
+        && request.resource.data.hid is string
+        && request.resource.data.hid.size() == 22;
     }
 
-    function isHoofdbeheerder() {
-      return mijnMail() in beheerderMails();
-    }
-
-    /* Het eigen ledendocument opzoeken. Let op: elke get() en exists()
-       telt als een leesactie. Voor een huishoudboekje valt dat ruim
-       binnen de gratis grens. */
-    function lidPad(ruimte) {
-      return /databases/$(database)/documents/geldzaken/$(ruimte)/leden/$(request.auth.uid);
-    }
-
-    function heeftLid(ruimte) {
-      return ingelogd() && exists(lidPad(ruimte));
-    }
-
-    function lid(ruimte) {
-      return get(lidPad(ruimte)).data;
-    }
-
-    function isActief(ruimte) {
-      return heeftLid(ruimte) && lid(ruimte).status == 'actief';
-    }
-
-    function magSchrijven(ruimte) {
-      return isActief(ruimte) && lid(ruimte).rol in ['beheerder', 'bewerker'];
-    }
-
-    function isBeheerder(ruimte) {
-      return isHoofdbeheerder() || (isActief(ruimte) && lid(ruimte).rol == 'beheerder');
-    }
-
-    /* ---------------------------------------------------------------
-       Toegangsbeheer: wie mag erbij
-       --------------------------------------------------------------- */
-    match /geldzaken/{ruimte}/leden/{uid} {
-
-      /* Je ziet je eigen aanvraag; de beheerder ziet iedereen. */
-      allow read: if isBeheerder(ruimte) || (ingelogd() && request.auth.uid == uid);
-
-      /* Aanmelden. Meer dan een verzoek in de wachtrij is dit niet:
-         status en rol liggen vast, dus niemand meldt zich aan als
-         beheerder. */
+    match /huishoudens/{hid} {
+      allow get: if isActief(hid);
       allow create: if ingelogd()
-                    && request.auth.uid == uid
-                    && request.resource.data.status == 'wacht'
-                    && request.resource.data.rol == 'kijker';
+        && hid.matches('^[A-Za-z0-9_-]{22}$')
+        && request.resource.data.keys().hasOnly(['gemaakt'])
+        && request.resource.data.gemaakt == request.time
+        /* Wie het maakt wordt er in dezelfde stap beheerder van. Zo
+           bestaat er nooit een huishouden zonder. */
+        && getAfter(lidPad(hid)).data.rol == 'beheerder'
+        && getAfter(lidPad(hid)).data.status == 'actief';
+      allow delete: if isBeheerder(hid);
 
-      /* Je eigen naam bijwerken mag. Je eigen status of rol niet. */
-      allow update: if ingelogd()
-                    && request.auth.uid == uid
-                    && request.resource.data.status == resource.data.status
-                    && request.resource.data.rol == resource.data.rol;
+      match /leden/{uid} {
+        /* Wat iemand over zichzelf opgeeft moet kloppen met het account
+           waarmee hij is ingelogd. Anders kon je je voordoen als een
+           ander, en zag de beheerder een vertrouwd adres staan. */
+        function overMij(d) {
+          return d.email == request.auth.token.email
+            && d.bevestigd == (request.auth.token.email_verified == true)
+            && d.naam is string && d.naam.size() > 0 && d.naam.size() <= 60
+            && d.gezien == request.time;
+        }
+        function velden(d) {
+          return d.keys().hasOnly(['email', 'bevestigd', 'naam', 'status', 'rol', 'aangemeld', 'gezien']);
+        }
 
-      /* Het startpunt: het adres uit de lijst hierboven mag zijn eigen
-         document zetten, zodat er altijd één beheerder is. */
-      allow create, update: if isHoofdbeheerder() && request.auth.uid == uid;
+        allow get: if ben(uid) || isActief(hid);
+        allow list: if isActief(hid);
 
-      /* En de beheerder beslist over alle anderen. */
-      allow read, write: if isBeheerder(ruimte);
-    }
+        /* Om toegang vragen. */
+        allow create: if ben(uid) && exists(huis(hid))
+          && velden(request.resource.data) && overMij(request.resource.data)
+          && request.resource.data.aangemeld == request.time
+          && request.resource.data.status == 'wacht'
+          && request.resource.data.rol == 'kijker';
 
-    /* ---------------------------------------------------------------
-       De cijfers zelf
-       ---------------------------------------------------------------
-       transacties, terugkerend, potjes, doelen, rekeningen,
-       categorieen, regels en instellingen. Lezen mag wie is toegelaten,
-       schrijven alleen wie bewerkrechten heeft.
+        /* De oprichter, en alleen op het moment van oprichten. */
+        allow create: if ben(uid) && !exists(huis(hid)) && existsAfter(huis(hid))
+          && velden(request.resource.data) && overMij(request.resource.data)
+          && request.resource.data.aangemeld == request.time
+          && request.resource.data.status == 'actief'
+          && request.resource.data.rol == 'beheerder';
 
-       De uitzondering op "leden" is nodig omdat deze regel anders óók
-       op de ledenlijst zou passen — en dan zou een gewoon lid zijn
-       eigen rol kunnen ophogen.
-       --------------------------------------------------------------- */
-    match /geldzaken/{ruimte}/{collectie}/{document} {
-      allow read:  if collectie != 'leden' && isActief(ruimte);
-      allow write: if collectie != 'leden' && magSchrijven(ruimte);
+        /* Je eigen naam en wanneer je er was. Niet je status of rol. */
+        allow update: if ben(uid)
+          && velden(request.resource.data) && overMij(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['email', 'bevestigd', 'naam', 'gezien']);
+
+        /* De beheerder beslist over de anderen, niet over zichzelf: dan
+           kan een huishouden niet per ongeluk zonder beheerder raken. */
+        allow update: if isBeheerder(hid) && request.auth.uid != uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'rol'])
+          && request.resource.data.status in ['actief', 'geweigerd', 'geblokkeerd']
+          && request.resource.data.rol in ['beheerder', 'bewerker', 'kijker'];
+
+        /* Weggaan mag, maar niet om een weigering uit te wissen. */
+        allow delete: if (ben(uid) && resource.data.status in ['actief', 'wacht'])
+          || isBeheerder(hid);
+      }
+
+      /* De inhoud, op slot. Eén soort document voor alles, zodat ook
+         niet te zien is of iets een boeking of een spaardoel is. */
+      match /gegevens/{vak} {
+        allow read: if isActief(hid);
+        allow create, update: if magSchrijven(hid)
+          && vak.matches('^[A-Za-z0-9_-]{22}$')
+          && request.resource.data.keys().hasOnly(['d', 'g'])
+          && request.resource.data.d is bytes
+          && request.resource.data.d.size() <= 200000
+          && request.resource.data.g == request.time;
+        allow delete: if isBeheerder(hid);
+      }
     }
 
     /* Alles wat hier niet staat, mag niet. Dat is de standaard van

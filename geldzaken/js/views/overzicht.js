@@ -30,13 +30,13 @@ export const ondertitel = () => maandLabel(state.maand);
 
 export function kopActies() {
   const s = Sync.sync;
-  const stip = !s.beschikbaar ? "" : s.fout ? "fout" : s.bezig ? "bezig" : s.actief ? "aan" : "";
+  const stip = s.fout ? "fout" : s.bezig ? "bezig" : s.status === "actief" && s.verbonden ? "aan" : "";
   return `
     <a class="icoonknop" href="#/vragen" aria-label="Vragen over je geld">💬</a>
     <button class="icoonknop ${state.instellingen.privacy ? "icoonknop--actief" : ""}"
             data-privacy aria-label="Bedragen verbergen">${state.instellingen.privacy ? "🙈" : "👁️"}</button>
     <a class="icoonknop" href="#/instellingen" aria-label="Instellingen">⚙️</a>
-    ${s.beschikbaar ? `<span class="syncstip syncstip--${stip}"></span>` : ""}`;
+    ${s.aan ? `<span class="syncstip syncstip--${stip}"></span>` : ""}`;
 }
 
 /* ---------------------------------------------------------------
@@ -61,8 +61,9 @@ export function html() {
      uitlegt hoe de app werkt: dat jij nog niets hebt ingericht zegt
      niets over wat er bij je bank klaarstaat. */
   const bankbericht = Bank.signaal();
-  const bericht = bankbericht
-    ? `<div style="margin-bottom:14px">${signaalHtml(bankbericht)}</div>` : "";
+  const berichten = [Sync.signaal(), bankbericht].filter(Boolean);
+  const bericht = berichten.length
+    ? `<div style="margin-bottom:14px">${berichten.map(signaalHtml).join("")}</div>` : "";
 
   if (!ingericht) return kiezer + bericht + welkom();
   if (!v.inkomen && !v.posten.length) return kiezer + bericht + legeMaand();
@@ -106,7 +107,9 @@ function welkom() {
     <div class="knoprij knoprij--gelijk">
       <a class="knop knop--primair" href="#/inkomen">Inkomen instellen</a>
       <a class="knop" href="#/verdelen">Potjes maken</a>
-    </div>`;
+    </div>
+    ${Sync.sync.beschikbaar && !Sync.sync.aan ? `
+      <a class="knop knop--stil knop--breed" href="#/huishouden" style="margin-top:10px">Ik heb een uitnodiging van een huisgenoot</a>` : ""}`;
 }
 
 /* ----------------------------- Inkomen ------------------------------ */

@@ -6,9 +6,10 @@ wat staat er in de potjes, en hoeveel kun je deze maand nog uitgeven.
 Werkt op je telefoon, tablet en laptop. Geen abonnement, geen bank die meekijkt,
 geen build-stap — het is een map met bestanden die je in een browser opent.
 
-Met een (gratis) Firebase-project erachter komt er een inlogscherm bij en houden
-al je apparaten dezelfde cijfers vast. En dan geldt de belangrijkste regel van
-deze app: **iedereen kan zich aanmelden, maar alleen jij bepaalt wie erbij mag.**
+Met een (gratis) Firebase-project erachter kan iedereen die de app gebruikt een
+**huishouden** maken en dat op meer telefoons bijhouden. Wie dat niet doet merkt er
+niets van: geen account, geen inlogscherm. Wat de telefoon uit gaat is versleuteld,
+ook voor wie het Firebase-project beheert.
 
 ---
 
@@ -122,100 +123,74 @@ prima). Je kunt meteen boeken; er staat al een set categorieën klaar.
 Op de telefoon: open de app in Safari of Chrome en kies **Zet op beginscherm**.
 Daarna opent hij zonder browserbalk en werkt hij ook zonder internet.
 
-Zo staat alles alleen op dít apparaat. Wil je meer, lees dan verder.
+Zo staat alles alleen op dít apparaat. Wil je het met iemand delen, lees dan verder.
 
 ---
 
-## Samen bijhouden, met de deur op slot
+## Samen bijhouden
 
-Hiervoor heb je een gratis Firebase-project nodig. Eenmalig een kwartiertje werk.
+### Zo werkt het
 
-### 1. Project maken
+1. Onder ⚙️ → **Samen bijhouden** tik je op *Huishouden maken* en maak je een account.
+   Wat je al had ingevuld gaat mee.
+2. Je krijgt een QR-code en een link. Je partner opent die, maakt een eigen account en
+   vraagt toegang.
+3. Jij ziet de aanvraag op je startscherm, met naam en e-mailadres, en laat diegene toe.
+   Vanaf dat moment zien en wijzigen jullie dezelfde boekhouding.
 
-> **Neem een nieuw project, ook als je er al een hebt.** De regels in stap 5
-> eindigen met "alles wat hier niet staat, mag niet", en in de Firebase Console
-> vervangen ze álle regels van dat project. Draait er een andere app in — de
-> boodschappenapp bijvoorbeeld — dan valt die er meteen uit. De koppeling met
-> die app blijft gewoon werken vanuit een eigen project: die wijst in
-> `firebase-config.js` apart naar het hare.
+Op de iPhone weten Safari en de app op je beginscherm niets van elkaar. Kopieer daar de
+code uit de uitnodiging en plak hem in de app zelf; het scherm legt dat uit.
 
-1. Ga naar [console.firebase.google.com](https://console.firebase.google.com) en
-   maak een nieuw project (Google Analytics mag uit).
-2. Klik op het `</>`-icoontje om een web-app toe te voegen.
-3. Kopieer het `firebaseConfig`-blok dat je krijgt.
-
-### 2. Inloggen aanzetten
-
-Ga naar **Authentication → Sign-in method** en zet **E-mail/wachtwoord** aan.
-
-### 3. Database maken
-
-Ga naar **Firestore Database → Create database**. Kies een locatie in Europa
-(bijvoorbeeld `eur3`) en start in **production mode** — de regels zetten we in
-stap 5 goed.
-
-### 4. `firebase-config.js` invullen
-
-```js
-window.GELDZAKEN_CONFIG = {
-  firebase: {
-    apiKey: "AIza…",
-    authDomain: "mijn-geldzaken.firebaseapp.com",
-    projectId: "mijn-geldzaken",
-    storageBucket: "mijn-geldzaken.firebasestorage.app",
-    messagingSenderId: "123456789012",
-    appId: "1:123456789012:web:abcdef1234567890"
-  },
-
-  // Jouw eigen adres. Dit is de enige manier om de eerste beheerder te worden.
-  beheerders: ["jij@voorbeeld.nl"],
-
-  huisNaam: "Huishouden Jansen",
-  ruimte: "thuis"
-};
-```
-
-### 5. De beveiligingsregels plaatsen
-
-Open `firestore.rules` uit deze map, **zet je eigen e-mailadres in
-`beheerderMails()`**, en plak de hele inhoud in de Firebase Console onder
-**Firestore Database → Rules → Publish**.
-
-Dit is de belangrijkste stap. Zonder deze regels staat je database open; mét deze
-regels kan iemand die niet is goedgekeurd letterlijk niets lezen — ook niet als
-hij de app openbreekt of de database rechtstreeks aanroept.
-
-Let op dat je adres in `beheerderMails()` **precies gelijk** is aan dat in
-`firebase-config.js`. Staat het maar op één van de twee, dan rekent de app je wel
-tot de beheerders maar de database niet, en beland je in de wachtkamer — wachtend
-op een beheerder die niet bestaat, want dat had jij moeten zijn. De app zegt het
-er sinds v26 bij als dat gebeurt.
-
-### 6. Jezelf toelaten
-
-Open de app, maak een account met hetzelfde adres als in stap 4, en je bent
-meteen binnen als beheerder.
-
----
-
-## Wie mag erbij
-
-Zo werkt de toegang:
-
-| | |
+| Rol | |
 |---|---|
-| **Aanmelden** | Iedereen met de link kan een account maken. Zo'n account is niet meer dan een verzoek: een naam en een e-mailadres in jouw wachtrij. Diegene ziet een wachtkamer, geen cijfers. |
-| **Toelaten** | Jij ziet de aanmelding onder ⚙️ → *Wie mag erbij*, met naam, adres, wanneer diegene zich meldde en of het e-mailadres bevestigd is. Jij kiest of hij erin mag, en met welke rechten. |
-| **Rollen** | **Kijker** mag alles zien en niets wijzigen. **Bewerker** mag boekingen, potjes en vaste lasten aanpassen. **Beheerder** mag dat, én mag anderen toelaten. |
-| **Terugdraaien** | Toegang pauzeren kan altijd; diegene blijft in de lijst staan zodat je hem later weer kunt toelaten. Verwijderen haalt hem helemaal uit de lijst. |
+| **Kijker** | Ziet alles, verandert niets. |
+| **Bewerker** | Mag boekingen, potjes en vaste lasten aanpassen. Kies dit voor je partner. |
+| **Beheerder** | Mag dat ook, en mag anderen toelaten, pauzeren en verwijderen. |
 
-Niemand kan zichzelf promoveren. In de regels staat dat je bij het bijwerken van
-je eigen ledendocument je status en rol precies moet laten staan zoals ze waren —
-een poging om dat te veranderen wordt door Firestore geweigerd, niet door de app.
+Goed om te weten:
 
-**Over de sleutel in `firebase-config.js`:** die hoort openbaar te zijn bij een
-web-app en is geen wachtwoord. Wat je gegevens beschermt zijn de regels uit stap
-5.
+- **De bankkoppeling blijft op je eigen telefoon.** Wat je inleest deel je wel. Lezen
+  jullie allebei dezelfde gezamenlijke rekening in, dan herkent de app wat er al staat
+  aan het kenmerk van de bank.
+- **Zonder bereik werk je gewoon door.** Wijzigingen wachten op je telefoon, ook als je
+  de app afsluit. Pasten jullie hetzelfde aan, dan telt de laatste wijziging.
+- **Donker of licht, bedragen verbergen en op hoofdlijnen of alles** kiest ieder zelf.
+- **Bewaar de code van je huishouden.** Alleen daarmee zijn jullie cijfers te openen.
+  Raken alle telefoons én de code kwijt, dan kan niemand ze terughalen.
+- **Iemand verwijderen** stopt de toegang meteen. Wat al op die telefoon stond blijft
+  daar staan.
+
+### Wat de beheerder van de database kan zien
+
+Wel: e-mailadressen, namen, wie bij elkaar horen, en hoeveel onderdelen er zijn en
+wanneer ze veranderden. Niet: bedragen, omschrijvingen, potjes, rekeningen, of zelfs maar
+wat voor soort onderdeel het is. De sleutel zit in de code van het huishouden, en die
+komt niet in de database. In de link staat hij achter het `#`, en dat deel stuurt een
+browser niet naar de server.
+
+Wel telt ook hier: wie de bestanden van de app zelf kan aanpassen, kan de app iets
+anders laten doen. Je vertrouwt dus wie hem online zet.
+
+### Aanzetten, eenmalig een kwartiertje
+
+> **Neem een nieuw Firebase-project, ook als je er al een hebt.** De regels uit stap 5
+> vervangen álle regels van dat project. Draait er een andere app in, de
+> boodschappenapp bijvoorbeeld, dan valt die er meteen uit.
+
+1. Ga naar [console.firebase.google.com](https://console.firebase.google.com) en maak
+   een nieuw project (Google Analytics mag uit). Het gratis Spark-abonnement is genoeg.
+2. Klik op het `</>`-icoontje om een web-app toe te voegen en kopieer het
+   `firebaseConfig`-blok.
+3. Ga naar **Authentication → Sign-in method** en zet **E-mail/wachtwoord** aan.
+4. Ga naar **Firestore Database → Create database**. Kies een locatie in Europa
+   (bijvoorbeeld `eur3`) en **production mode**.
+5. Open **Firestore Database → Rules**, plak daar de hele inhoud van `firestore.rules`
+   en klik op **Publish**. Er hoeft niets in te worden ingevuld.
+6. Zet het blok uit stap 2 in `firebase-config.js` op de plek van `firebase: null`.
+
+De sleutel in dat blok hoort openbaar te zijn bij een web-app en is geen wachtwoord. Wat
+telt zijn de regels uit stap 5: wie niet is toegelaten kan niets lezen, ook niet als
+diegene de app openbreekt of de database rechtstreeks aanroept.
 
 ---
 
@@ -228,8 +203,9 @@ web-app en is geen wachtwoord. Wat je gegevens beschermt zijn de regels uit stap
 - **IndexedDB** voor de opslag, niet localStorage: een paar jaar boekingen zijn
   zo tienduizenden regels, en localStorage blokkeert bovendien de pagina bij elk
   schrijfje.
-- **Firestore** is een kopie bovenop de lokale opslag, geen vervanging. Bij het
-  samenvoegen wint de versie met de laatste wijzigingstijd; verwijderen gaat via
+- **Firestore** is een versleutelde kopie bovenop de lokale opslag, geen vervanging, en
+  wordt pas geladen als je een huishouden hebt. Elk onderdeel gaat apart op slot
+  (AES-GCM, in `js/kluis.js`). Bij het samenvoegen wint de versie met de laatste wijzigingstijd; verwijderen gaat via
   een grafsteen, zodat een ander apparaat een gewiste boeking niet terugzet.
 - Alle afgeleide cijfers staan in `js/bereken.js`, op één plek — anders telt het
   startscherm net iets anders op dan het cijferscherm.
@@ -242,22 +218,27 @@ web-app en is geen wachtwoord. Wat je gegevens beschermt zijn de regels uit stap
 
 ```
 index.html              de schil
-firebase-config.js      jouw instellingen (staat standaard op demo)
+firebase-config.js      jouw instellingen (zonder Firebase: alleen lokaal)
 firestore.rules         de beveiliging — hoort in de Firebase Console
 manifest.json           voor het installeren op je beginscherm
 sw.js                   offline en installeerbaar
 css/app.css             alle vormgeving, twee thema's
-js/app.js               router, tabbalk en de poort
+js/app.js               router en tabbalk
 js/store.js             alle gegevens en alle wijzigingen
 js/bereken.js           alle afgeleide cijfers
 js/db.js                IndexedDB
-js/sync.js              inloggen, lidmaatschap en Firestore
+js/sync.js              inloggen, huishouden en Firestore
+js/kluis.js             versleuteling en de huishoudcode
+js/qr.js                de QR-code van de uitnodiging, op je eigen telefoon gemaakt
+js/views/huishouden.js  het scherm Samen bijhouden
 js/koppeling.js         meelezen met de boodschappenapp (Firestore REST)
 js/bank.js              je bank uitlezen — praat met bank/worker.js
 js/vraag.js             vragen over je cijfers beantwoorden, op je apparaat
 js/views/vragen.js      het gespreksvenster
 test/vragen.html        testpagina: doen alle vraagvormen het nog?
 test/vragen.js          de testvragen zelf — hier zet je er een bij
+test/regels.mjs         de toegangsregels, tegen de emulator van Firebase
+test/huishouden.mjs     een huishouden op twee telefoons, van begin tot eind
 bank/worker.js          het dienstje dat de sleutel bewaart (Cloudflare)
 bank/README.md          hoe je dat opzet
 js/util.js              opmaak, maanden, dialogen, grafiekjes
@@ -286,14 +267,18 @@ zonder tegenrekening je vermogen niet — alleen je bestemming.
 
 ## Veelgestelde vragen
 
-**Ik zie mijn cijfers niet meer na het inloggen.**
-Dan wacht je nog op goedkeuring, of je bent op een leeg apparaat begonnen. Onder
-⚙️ → Account staat wat je rol is. Stond je boekhouding alleen lokaal en is de
-cloud nog leeg, gebruik dan *Dit apparaat als bron gebruiken*.
+**De telefoons laten iets anders zien.**
+Kijk onder ⚙️ → Samen bijhouden bij *Gelijk houden*. Staat er dat wijzigingen wachten op
+verbinding, dan lost dat zichzelf op. Anders legt *Alles nalopen* alles nog eens naast
+elkaar.
+
+**Ik heb een nieuwe telefoon.**
+Kies daar *Ik heb een uitnodiging*, vul de code van je huishouden in en log in met je
+eigen account. Je bent meteen weer binnen.
 
 **Kan ik twee huishoudens uit elkaar houden?**
-Ja: zet `ruimte` in `firebase-config.js` op iets anders. Die twee delen dan
-niets, ook geen ledenlijst.
+Ja, ieder huishouden heeft een eigen code en ziet niets van de andere. Per apparaat kun
+je er bij één tegelijk horen.
 
 **Wat gebeurt er met een uitgave uit een potje?**
 Die telt gewoon mee in je categorieën en in het jaartotaal, maar niet in de
@@ -341,6 +326,5 @@ de appwisselaar.
 
 **Ik heb per ongeluk alles gewist.**
 Als je een back-up hebt (⚙️ → Back-up downloaden) zet je die terug met
-*Terugzetten*. Zonder back-up en met synchronisatie aan staat het meestal nog op
-een ander apparaat dat nog niet ververst heeft — open dat apparaat en gebruik
-*Dit apparaat als bron gebruiken*.
+*Terugzetten*. Let op: in een huishouden wis je voor iedereen, en zet je ook voor
+iedereen terug.

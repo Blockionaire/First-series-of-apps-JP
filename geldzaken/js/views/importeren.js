@@ -879,13 +879,20 @@ async function toevoegen() {
      andere kant aanvinkte — gaat er maar één keer in. Anders schoof het
      saldo van beide rekeningen dubbel. */
   const lijst = [];
-  const gekozen = voorstellen.filter(x => x.kies);
+  /* Las een huisgenoot dezelfde rekening in terwijl jij aan het nakijken
+     was, dan staat een deel er inmiddels. Het kenmerk van de bank is
+     hard bewijs, dus die slaan we alsnog over. */
+  const erIn = new Set(state.transacties.flatMap(t => [t.bankRef, t.spiegelRef]).filter(Boolean));
+  const gekozen = voorstellen.filter(x => x.kies && !erIn.has(x.transactie.bankRef));
   /* De afschrijving eerst: die draagt ook het kenmerk van de andere kant. */
   for (const v of [...gekozen.filter(x => !x.spiegel), ...gekozen.filter(x => x.spiegel)]) {
     if (verhuizingBestaatAl(v.transactie, lijst)) continue;
     lijst.push(v.transactie);
   }
-  if (!lijst.length) return;
+  if (!lijst.length) {
+    if (voorstellen.some(x => x.kies)) { melding("Die stonden er inmiddels al in.", "goed"); markeerDubbel(); meld(); }
+    return;
+  }
 
   await bewaarVeelTransacties(lijst);
 

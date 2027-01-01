@@ -26,10 +26,10 @@ export const STORES = [
 
 /* Wat hier in gaat blijft op dít apparaat. Het staat bewust buiten
    STORES, want alles daarin wordt door store.js ingeladen én door
-   sync.js naar de cloud gespiegeld. De sleutels van je bankkoppeling
-   horen nergens anders dan in de browser waarin je ze intikt — ook niet
-   in je eigen Firestore, waar ze bij een verkeerd gezette regel door
-   een ander te lezen zouden zijn. */
+   sync.js gedeeld met je huishouden, als je dat hebt. De sleutels van
+   je bankkoppeling en de code van je huishouden horen nergens anders dan in de browser waarin je ze intikt — ook niet
+   in een database, waar ze bij een verkeerd gezette regel door een
+   ander te lezen zouden zijn. */
 export const LOKAAL = "apparaat";
 
 const ALLE_STORES = [...STORES, LOKAAL];

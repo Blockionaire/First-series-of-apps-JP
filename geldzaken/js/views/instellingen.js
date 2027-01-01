@@ -11,9 +11,9 @@
 import { esc, geld, melding, bevestig, dialoog, downloadTekst, maandLabel, datumNL,
          kiesBestand, leesTekst, leesBedrag, debounce,
          spoorBij, spoorTekst, spoorLeeg } from "../util.js";
-import { state, zetInstelling, zetKoppeling, Sync, Koppeling, magBewerken, isBeheerder,
+import { state, zetInstelling, zetKoppeling, Sync, Koppeling, magBewerken,
          legeCategorie, bewaarCategorie, wisCategorie, alsBackup, legeRekening, bewaarRekening,
-         herstelBackup, alsCSV, wisAlles, duwAllesOmhoog, meld } from "../store.js";
+         herstelBackup, alsCSV, wisAlles, meld } from "../store.js";
 import * as Bank from "../bank.js";
 import { perCategorie, externeUitgaven, externeMaanden } from "../bereken.js";
 import { ICONEN, KLEUREN } from "../data/standaard.js";
@@ -50,6 +50,8 @@ export function html(params) {
         <div class="veld__hint">Met meerdere personen kun je bij elke boeking aangeven van wie hij was.</div>
       </div>
     </div>
+
+    ${samenBlok(s)}
 
     <div class="kaart">
       <div class="kaart__kop"><h2>Hoe wil je bijhouden?</h2></div>
@@ -170,8 +172,6 @@ export function html(params) {
 
     ${koppelingBlok()}
 
-    ${accountBlok(s)}
-
     <div class="sectiekop"><h2>Back-up</h2></div>
     <div class="kaart">
       <div class="knoprij knoprij--gelijk">
@@ -189,9 +189,9 @@ export function html(params) {
     <div class="sectiekop"><h2>Over deze app</h2></div>
     <div class="kaart">
       <p style="font-size:.86rem;color:var(--tekst-zacht)">
-        Geldzaken werkt volledig op je eigen apparaat. ${s.beschikbaar
-          ? "Met een account staan je gegevens ook in de cloud, zodat je telefoon en laptop hetzelfde laten zien."
-          : "Er is geen cloud ingesteld, dus alles blijft op dit apparaat."}
+        Geldzaken werkt volledig op je eigen apparaat. ${s.aan
+          ? "Voor je huishouden staat er ook een versleutelde kopie online, die alleen jullie kunnen openen."
+          : "Alles blijft op dit apparaat, tot je zelf een huishouden maakt."}
       </p>
       <div style="display:flex;justify-content:space-between;font-size:.83rem;margin-top:8px">
         <span class="dof">Boekingen</span><span>${state.transacties.length}</span>
@@ -590,65 +590,23 @@ function koppelingBlok() {
     </div>`;
 }
 
-/* ------------------------------ Account ----------------------------- */
-function accountBlok(s) {
-  if (!s.beschikbaar) {
-    return `
-      <div class="sectiekop"><h2>Account</h2></div>
-      <div class="kaart">
-        <p style="font-size:.86rem;color:var(--tekst-zacht);margin:0">
-          Voor Geldzaken zelf is nog geen cloud ingesteld, dus je cijfers staan alleen op dit
-          apparaat. In <code>firebase-config.js</code> staat hoe je dat aanzet — dan kun je
-          inloggen, samen bijhouden en bepalen wie erbij mag.
-        </p>
-        ${Koppeling.configuratie() ? `
-          <p style="font-size:.86rem;color:var(--tekst-zacht);margin:8px 0 0">
-            Dit staat los van de koppeling hierboven: meelezen met ${esc(Koppeling.appNaam())}
-            werkt ook zonder account hier.
-          </p>` : ""}
-      </div>`;
-  }
-
-  const rol = { beheerder: "Beheerder", bewerker: "Mag bewerken", kijker: "Mag meekijken" }[s.lid?.rol] || "—";
-
+/* ------------------------------ Samen ------------------------------- */
+function samenBlok(s) {
+  const wacht = s.beheerder ? s.leden.filter(l => l.status === "wacht").length : 0;
+  const n = s.leden.filter(l => l.status === "actief").length;
+  const sub = !s.aan ? "Met je partner, op allebei jullie telefoons"
+    : s.status === "actief" ? (wacht ? `${wacht} ${wacht === 1 ? "aanvraag wacht" : "aanvragen wachten"} op je` : n > 1 ? `Jullie zijn met ${n}` : "Nodig iemand uit")
+    : { uitgelogd: "Je bent uitgelogd", wacht: "Wacht op toelating", kiezen: "Je bent toegelaten", laden: "Verbinden…" }[s.status] || "Geen toegang";
   return `
-    <div class="sectiekop"><h2>Account</h2></div>
-    <div class="kaart">
-      <div style="display:flex;justify-content:space-between;gap:10px;font-size:.88rem;margin-bottom:8px">
-        <span class="dof">Ingelogd als</span>
-        <strong style="text-align:right;overflow:hidden;text-overflow:ellipsis">${esc(s.gebruiker?.email || "")}</strong>
-      </div>
-      <div style="display:flex;justify-content:space-between;gap:10px;font-size:.88rem;margin-bottom:8px">
-        <span class="dof">Jouw rol</span><strong>${esc(rol)}</strong>
-      </div>
-      <div style="display:flex;justify-content:space-between;gap:10px;font-size:.88rem">
-        <span class="dof">Synchronisatie</span>
-        <strong>${s.fout ? "probleem" : s.actief ? "aan" : "uit"}</strong>
-      </div>
-      ${s.fout ? `<div class="veld__fout">${esc(s.fout)}</div>` : ""}
-
-      <div class="knoprij" style="margin-top:12px">
-        <button class="knop knop--klein" data-wachtwoord>Wachtwoord wijzigen</button>
-        <button class="knop knop--klein" data-uitloggen>Uitloggen</button>
-        ${magBewerken() ? `<button class="knop knop--klein" data-duw>Dit apparaat als bron gebruiken</button>` : ""}
-      </div>
-    </div>
-
-    ${isBeheerder() ? `
-      <a class="rij" href="#/beheer">
-        <span class="rij__icoon">👥</span>
-        <span class="rij__midden">
-          <span class="rij__titel">Wie mag erbij</span>
-          <span class="rij__sub">
-            ${Sync.sync.leden.length} ${Sync.sync.leden.length === 1 ? "aanmelding" : "aanmeldingen"}
-            ${wachtenden() ? ` · ${wachtenden()} wacht${wachtenden() === 1 ? "" : "en"} op je` : ""}
-          </span>
-        </span>
-        <span class="rij__rechts">${wachtenden() ? `<span class="label label--letop">${wachtenden()}</span>` : `<span class="dof">›</span>`}</span>
-      </a>` : ""}`;
+    <a class="rij" href="#/huishouden">
+      <span class="rij__icoon">👥</span>
+      <span class="rij__midden">
+        <span class="rij__titel">Samen bijhouden</span>
+        <span class="rij__sub">${esc(sub)}</span>
+      </span>
+      <span class="rij__rechts">${wacht ? `<span class="label label--letop">${wacht}</span>` : `<span class="dof">›</span>`}</span>
+    </a>`;
 }
-
-const wachtenden = () => Sync.sync.leden.filter(l => l.status === "wacht").length;
 
 /* --------------------------- Categorieën ---------------------------- */
 function categorieScherm() {
@@ -906,13 +864,6 @@ export function koppel(wortel, params) {
 
     if (e.target.closest("[data-herstel]")) return herstel();
     if (e.target.closest("[data-wis-alles]")) return allesWissen();
-    if (e.target.closest("[data-wachtwoord]")) return wijzigWachtwoord();
-    if (e.target.closest("[data-duw]")) return duwOmhoog();
-
-    if (e.target.closest("[data-uitloggen]")) {
-      const zeker = await bevestig("Je gegevens blijven op dit apparaat staan.", { titel: "Uitloggen?", bevestigLabel: "Uitloggen" });
-      if (zeker) await Sync.uitloggen();
-    }
   });
 }
 
@@ -1183,6 +1134,7 @@ async function herstel() {
     inhoud: `<p class="dialoog__vraag">
         <strong>Samenvoegen</strong> laat wat je nu hebt staan en vult aan.<br>
         <strong>Vervangen</strong> gooit eerst alles weg wat er nu staat.
+        ${Sync.sync.aan ? "<br>Het geldt voor iedereen in je huishouden." : ""}
       </p>`,
     knoppen: [
       { label: "Annuleren", waarde: null },
@@ -1203,7 +1155,8 @@ async function herstel() {
 async function allesWissen() {
   if (!eisBewerkrecht()) return;
   const zeker = await bevestig(
-    "Alle boekingen, vaste lasten, potjes en doelen worden gewist."
+    "Alle boekingen, vaste lasten, potjes en doelen worden gewist"
+    + (Sync.sync.aan ? ", ook bij iedereen in je huishouden." : ".")
     + (Bank.ingesteld() ? " Ook je bankkoppeling wordt ingetrokken en vergeten." : "")
     + " Dit kan niet ongedaan gemaakt worden — maak eerst een back-up.",
     { titel: "Alles wissen?", bevestigLabel: "Ja, alles wissen", gevaar: true });
@@ -1479,54 +1432,6 @@ async function bankVergeten() {
   await vergeetDeBank();
   melding("Van dit apparaat verdwenen.", "goed");
   meld();
-}
-
-async function wijzigWachtwoord() {
-  const velden = await dialoog({
-    titel: "Wachtwoord wijzigen",
-    inhoud: `
-      <div class="veld">
-        <label for="wnu">Huidig wachtwoord</label>
-        <input type="password" id="wnu" autocomplete="current-password">
-      </div>
-      <div class="veld">
-        <label for="wnieuw">Nieuw wachtwoord</label>
-        <input type="password" id="wnieuw" autocomplete="new-password">
-        <div class="veld__hint">Minstens 8 tekens.</div>
-      </div>`,
-    knoppen: [
-      { label: "Annuleren", waarde: null },
-      {
-        label: "Wijzigen", soort: "primair",
-        waardeUit: laag => {
-          const nu = laag.querySelector("#wnu").value;
-          const nieuw = laag.querySelector("#wnieuw").value;
-          if (!nu || nieuw.length < 8) { melding("Vul allebei in; het nieuwe wachtwoord is minstens 8 tekens.", "fout"); return undefined; }
-          return { nu, nieuw };
-        },
-      },
-    ],
-  });
-  if (!velden) return;
-  try {
-    await Sync.wijzigWachtwoord(velden.nu, velden.nieuw);
-    melding("Wachtwoord gewijzigd.", "goed");
-  } catch (e) {
-    melding(Sync.foutTekst(e), "fout");
-  }
-}
-
-async function duwOmhoog() {
-  const zeker = await bevestig(
-    "Alles wat op dit apparaat staat wordt naar de cloud gestuurd. Boekingen die daar al staan blijven bestaan; bij dezelfde boeking wint deze versie.",
-    { titel: "Dit apparaat als bron", bevestigLabel: "Versturen" });
-  if (!zeker) return;
-  try {
-    await duwAllesOmhoog();
-    melding("Alles verstuurd.", "goed");
-  } catch (e) {
-    melding(Sync.foutTekst(e), "fout");
-  }
 }
 
 /* -------------------- Categorie toevoegen of wijzigen ---------------- */

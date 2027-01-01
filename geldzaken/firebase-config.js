@@ -1,26 +1,23 @@
 /* =====================================================================
    GELDZAKEN — instellingen
    =====================================================================
-   Zolang `firebase` op null staat werkt de app volledig, maar staat je
-   boekhouding alleen op dít apparaat en is er geen inlogscherm.
+   Zolang `firebase` op null staat werkt de app volledig, maar kun je
+   geen huishouden delen. Met een Firebase-project erin kan iedereen die
+   deze app gebruikt zijn eigen huishouden maken onder ⚙️ → Samen
+   bijhouden. Wie dat niet doet merkt er niets van.
 
-   Wil je hem op je telefoon én je laptop, en wil je zelf bepalen wie
-   erbij mag, vul dan hieronder je eigen Firebase-project in.
+   Zo zet je het aan (uitgebreider in README.md):
 
-   In vijf stappen (uitgebreider in README.md):
+     1. Maak op console.firebase.google.com een gratis project.
+     2. Voeg een web-app toe (het </> icoontje) en plak het
+        firebaseConfig-blok hieronder in plaats van `null`.
+     3. Zet Authentication → Sign-in method → E-mail/wachtwoord aan.
+     4. Maak een Firestore-database en plak daar firestore.rules in.
 
-     1. Ga naar console.firebase.google.com en maak een gratis project.
-     2. Voeg een web-app toe (het </> icoontje) en kopieer het
-        firebaseConfig-blok dat je krijgt.
-     3. Plak dat hieronder in plaats van `null`.
-     4. Zet in de console Authentication → Sign-in method → E-mail/
-        wachtwoord aan.
-     5. Maak een Firestore-database en plak de regels uit
-        firestore.rules — daar staat óók je eigen e-mailadres in.
-
-   De sleutel hieronder hoort openbaar te zijn bij een web-app; hij is
-   geen wachtwoord. Wat je gegevens beschermt zijn de regels in
-   firestore.rules, die alleen goedgekeurde leden binnenlaten.
+   De sleutel hoort openbaar te zijn bij een web-app; hij is geen
+   wachtwoord. Wat de gegevens beschermt zijn de regels in
+   firestore.rules en de versleuteling in js/kluis.js. Ook de eigenaar
+   van het project kan niemands cijfers lezen.
    ===================================================================== */
 
 window.GELDZAKEN_CONFIG = {
@@ -39,23 +36,6 @@ window.GELDZAKEN_CONFIG = {
   },
 
   */
-
-  /* Wie is de baas over deze boekhouding?
-     ---------------------------------------------------------------
-     De adressen hieronder zijn altijd beheerder. Dat is het startpunt:
-     zonder zo'n adres zou de eerste beheerder zichzelf nooit kunnen
-     goedkeuren. Vul hier jouw eigen e-mailadres in, precies zoals je
-     ermee inlogt.
-
-     Belangrijk: dezelfde lijst moet ook in firestore.rules staan.
-     Alleen daar telt hij echt — deze lijst regelt wat je in de app te
-     zien krijgt, die lijst regelt wat de database toestaat. */
-  beheerders: [
-    // "jij@voorbeeld.nl",
-  ],
-
-  /* Naam boven het inlogscherm. */
-  huisNaam: "Geldzaken",
 
   /* Meelezen met een andere app
      ---------------------------------------------------------------
@@ -84,9 +64,4 @@ window.GELDZAKEN_CONFIG = {
       },
     },
   },
-
-  /* De ruimte waarin alles wordt opgeslagen. Wil je een tweede,
-     losstaande boekhouding (bijvoorbeeld voor een vereniging), zet dit
-     dan op iets anders — dan delen de twee niets met elkaar. */
-  ruimte: "thuis",
 };

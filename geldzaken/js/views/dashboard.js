@@ -25,20 +25,20 @@ export const ondertitel = () => {
 
 export function kopActies() {
   const s = Sync.sync;
-  const stipSoort = !s.beschikbaar ? "" : s.fout ? "fout" : s.bezig ? "bezig" : s.actief ? "aan" : "";
+  const stipSoort = s.fout ? "fout" : s.bezig ? "bezig" : s.status === "actief" && s.verbonden ? "aan" : "";
   return `
     <a class="icoonknop" href="#/vragen" aria-label="Vragen over je geld">💬</a>
     <button class="icoonknop ${state.instellingen.privacy ? "icoonknop--actief" : ""}"
             data-privacy aria-label="Bedragen verbergen">${state.instellingen.privacy ? "🙈" : "👁️"}</button>
     <a class="icoonknop" href="#/instellingen" aria-label="Instellingen">⚙️</a>
-    ${s.beschikbaar ? `<span class="syncstip syncstip--${stipSoort}" title="${esc(syncTitel())}"></span>` : ""}`;
+    ${s.aan ? `<span class="syncstip syncstip--${stipSoort}" title="${esc(syncTitel())}"></span>` : ""}`;
 }
 
 function syncTitel() {
   const s = Sync.sync;
   if (s.fout) return "Synchroniseren lukt even niet: " + s.fout;
   if (s.bezig) return "Bezig met opslaan…";
-  if (s.actief) return "Gesynchroniseerd";
+  if (s.status === "actief" && s.verbonden) return "Gelijk met je huishouden";
   return "Alleen op dit apparaat";
 }
 
@@ -50,7 +50,7 @@ export function html() {
   const o = maandOverzicht(state, maand);
   /* Het bankbericht voorop: dat vraagt iets van je en de rest beschrijft
      alleen hoe het ervoor staat. */
-  const lijst = [Bank.signaal(), ...signalen(state, maand)].filter(Boolean);
+  const lijst = [Sync.signaal(), Bank.signaal(), ...signalen(state, maand)].filter(Boolean);
 
   return `
     <div style="display:flex;justify-content:center;margin-bottom:14px">

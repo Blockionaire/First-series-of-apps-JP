@@ -921,41 +921,9 @@ input[type="date"], input[type="month"] { min-height: 46px; }
 .dialoog__voet .knop { flex: 1; }
 .dialoog__vraag { font-size: .95rem; color: var(--tekst-zacht); }
 
-/* --------------------------- Inlogscherm ---------------------------- */
-.poort {
-  min-height: 100dvh; display: flex; flex-direction: column; justify-content: center;
-  padding: 26px 20px calc(30px + var(--veilig-onder));
-  max-width: 440px; margin: 0 auto; width: 100%;
-}
-.poort__merk { text-align: center; margin-bottom: 26px; }
-.poort__logo {
-  width: 62px; height: 62px; margin: 0 auto 14px;
-  border-radius: 20px; display: grid; place-items: center; font-size: 1.9rem;
-  background: linear-gradient(160deg, var(--accent), var(--accent-diep));
-  box-shadow: var(--gloed);
-}
-.poort__merk h1 { font-size: 1.6rem; }
-.poort__merk p { color: var(--tekst-zacht); font-size: .9rem; margin-top: 6px; }
-.poort__kaart { background: var(--vlak); border: 1px solid var(--rand-zacht); border-radius: var(--radius-l); padding: 18px; }
+/* ------------------------- Samen bijhouden -------------------------- */
 .poort__wissel { text-align: center; margin-top: 16px; font-size: .87rem; color: var(--tekst-zacht); }
 .poort__wissel button { background: none; border: 0; color: var(--accent); font-weight: 640; padding: 0 3px; }
-.poort__uitleg {
-  font-size: .8rem; color: var(--tekst-dof); text-align: center;
-  margin-top: 18px; line-height: 1.5;
-}
-
-/* Wachtkamer voor wie nog niet is goedgekeurd. */
-.wacht { text-align: center; }
-.wacht__icoon { font-size: 3rem; margin-bottom: 12px; }
-.wacht__tekst { color: var(--tekst-zacht); font-size: .92rem; margin-bottom: 18px; }
-
-/* ------------------------------- Beheer ----------------------------- */
-.lid {
-  display: flex; align-items: center; gap: 12px;
-  padding: 12px 13px; background: var(--vlak);
-  border: 1px solid var(--rand-zacht); border-radius: var(--radius-s);
-  margin-bottom: 8px;
-}
 .lid__bol {
   width: 40px; height: 40px; flex: none; border-radius: 50%;
   display: grid; place-items: center; font-weight: 700; font-size: .9rem;

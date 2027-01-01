@@ -16,7 +16,7 @@
      een schrijfactie in de cache hangen.
    ===================================================================== */
 
-const CACHE = "geldzaken-v42";
+const CACHE = "geldzaken-v43";
 
 const SCHIL = [
   "./",
@@ -27,6 +27,8 @@ const SCHIL = [
   "js/app.js",
   "js/store.js",
   "js/sync.js",
+  "js/kluis.js",
+  "js/qr.js",
   "js/koppeling.js",
   "js/bank.js",
   "js/vraag.js",
@@ -36,7 +38,6 @@ const SCHIL = [
   "js/overboeking.js",
   "js/data/standaard.js",
   "js/views/onderdelen.js",
-  "js/views/toegang.js",
   "js/views/dashboard.js",
   "js/views/overzicht.js",
   "js/views/verdelen.js",
@@ -49,7 +50,7 @@ const SCHIL = [
   "js/views/rekeningen.js",
   "js/views/cijfers.js",
   "js/views/instellingen.js",
-  "js/views/beheer.js",
+  "js/views/huishouden.js",
   "js/views/importeren.js",
   "js/views/vragen.js",
   "js/views/regels.js",
@@ -83,8 +84,21 @@ self.addEventListener("fetch", event => {
 
   const url = new URL(verzoek.url);
 
-  /* Alles wat niet van deze site komt (Firebase, de Firebase-SDK)
-     laten we met rust. */
+  /* De Firebase-SDK, alleen nodig in een huishouden. Het versienummer
+     zit in het adres, dus die verandert nooit: één keer halen is genoeg.
+     Zo start de app ook zonder bereik met alles erop en eraan. */
+  if (url.origin === "https://www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) {
+    event.respondWith(caches.match(verzoek.url).then(uitCache => uitCache || fetch(verzoek).then(antwoord => {
+      if (antwoord.status === 200 && antwoord.type === "cors") {
+        const kopie = antwoord.clone();
+        caches.open(CACHE).then(cache => cache.put(verzoek.url, kopie));
+      }
+      return antwoord;
+    })));
+    return;
+  }
+
+  /* Alles wat verder niet van deze site komt laten we met rust. */
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
