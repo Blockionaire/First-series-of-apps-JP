@@ -22,20 +22,14 @@
 
 window.GELDZAKEN_CONFIG = {
 
-  firebase: null,
-
-  /* Voorbeeld van hoe het eruitziet als je het invult:
-
   firebase: {
-    apiKey: "AIza…",
-    authDomain: "mijn-geldzaken.firebaseapp.com",
-    projectId: "mijn-geldzaken",
-    storageBucket: "mijn-geldzaken.firebasestorage.app",
-    messagingSenderId: "123456789012",
-    appId: "1:123456789012:web:abcdef1234567890"
+    apiKey: "AIzaSyAXSYPR9LglFxiCQza-YkZEpvQMM83EQLo",
+    authDomain: "geldzaken-c6904.firebaseapp.com",
+    projectId: "geldzaken-c6904",
+    storageBucket: "geldzaken-c6904.firebasestorage.app",
+    messagingSenderId: "636170474101",
+    appId: "1:636170474101:web:7338265a11ffdd65889e3c"
   },
-
-  */
 
   /* Meelezen met een andere app
      ---------------------------------------------------------------
