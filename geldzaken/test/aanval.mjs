@@ -85,7 +85,7 @@ await p.waitForTimeout(600);
 const ids = await p.evaluate(() => window.__ids);
 const routes = ["#/start", "#/overzicht", "#/verdelen", "#/inkomen", "#/maand", "#/boeken", "#/vast",
   "#/potjes", `#/potjes/${ids.pot}`, `#/potjes/${ids.spaarpot}`, "#/doelen", `#/doelen/${ids.doel}`,
-  "#/rekeningen", "#/cijfers", "#/instellingen", "#/instellingen/categorieen", "#/beheer", "#/regels", "#/vragen"];
+  "#/rekeningen", "#/cijfers", "#/instellingen", "#/instellingen/categorieen", "#/huishouden", "#/regels", "#/vragen"];
 
 for (const r of routes) {
   await p.evaluate(r => { location.hash = r; }, r);
